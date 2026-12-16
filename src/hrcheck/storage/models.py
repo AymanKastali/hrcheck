@@ -22,6 +22,14 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 EMBEDDING_DIMENSIONS = 1024  # bge-m3's output size
 
+# DOCX sections have no pages, so both are null. A CHECK passes when it evaluates to NULL, so
+# without the IS NOT NULL tests a chunk with only one page would be accepted.
+VALID_PAGE_RANGE = (
+    "(page_start IS NULL AND page_end IS NULL)"
+    " OR (page_start IS NOT NULL AND page_end IS NOT NULL"
+    " AND page_start >= 1 AND page_end >= page_start)"
+)
+
 NAMING_CONVENTION = {
     "ix": "ix_%(table_name)s_%(column_0_name)s",
     "uq": "uq_%(table_name)s_%(column_0_N_name)s",
@@ -68,7 +76,7 @@ class Chunk(Base):
     __tablename__ = "chunks"
     __table_args__ = (
         UniqueConstraint("document_id", "position"),
-        CheckConstraint("page_start >= 1 AND page_end >= page_start", name="valid_page_range"),
+        CheckConstraint(VALID_PAGE_RANGE, name="valid_page_range"),
         Index(
             None,
             "embedding",
@@ -84,8 +92,8 @@ class Chunk(Base):
     )
     position: Mapped[int]
     section_path: Mapped[list[str]] = mapped_column(ARRAY(Text))
-    page_start: Mapped[int]
-    page_end: Mapped[int]
+    page_start: Mapped[int | None]
+    page_end: Mapped[int | None]
     text: Mapped[str] = mapped_column(Text)
     embedding: Mapped[list[float]] = mapped_column(VECTOR(EMBEDDING_DIMENSIONS))
     search_vector: Mapped[str] = mapped_column(

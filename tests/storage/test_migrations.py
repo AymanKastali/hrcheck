@@ -1,54 +1,18 @@
 from datetime import date
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 from alembic import command
-from alembic.config import Config
-from sqlalchemy import Connection, Engine, create_engine, func, inspect, select, text
+from sqlalchemy import Connection, func, inspect, select, text
 from sqlalchemy.exc import DataError, IntegrityError
-from sqlalchemy.orm import Session
-from testcontainers.community.postgres import PostgresContainer
 
 from hrcheck.storage.models import EMBEDDING_DIMENSIONS, Chunk, Document
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from alembic.config import Config
+    from sqlalchemy.orm import Session
 
-POSTGRES_IMAGE = "pgvector/pgvector:1.0.0-pg18"  # same as compose.yaml
-PYPROJECT = Path(__file__).parents[2] / "pyproject.toml"
-
-
-def alembic_config(connection: Connection) -> Config:
-    config = Config(toml_file=PYPROJECT)
-    config.attributes["connection"] = connection
-    return config
-
-
-@pytest.fixture(scope="module")
-def engine() -> Iterator[Engine]:
-    with PostgresContainer(POSTGRES_IMAGE, driver="psycopg") as postgres:
-        engine = create_engine(postgres.get_connection_url())
-        with engine.begin() as connection:
-            command.upgrade(alembic_config(connection), "head")
-        yield engine
-        engine.dispose()
-
-
-@pytest.fixture
-def connection(engine: Engine) -> Iterator[Connection]:
-    """A connection whose changes, schema ones included, are rolled back after the test."""
-    with engine.connect() as connection:
-        transaction = connection.begin()
-        yield connection
-        transaction.rollback()
-
-
-@pytest.fixture
-def session(connection: Connection) -> Iterator[Session]:
-    # A savepoint per flush, so a test can go on after an IntegrityError.
-    with Session(bind=connection, join_transaction_mode="create_savepoint") as session:
-        yield session
+BEFORE_NULLABLE_PAGES = "867d6895b9e4"  # the documents-and-chunks revision
 
 
 def leave_policy(**overrides: object) -> Document:
@@ -74,8 +38,8 @@ def annual_leave_chunk(**overrides: object) -> Chunk:
     return Chunk(**fields)
 
 
-def test_models_match_migration(connection: Connection) -> None:
-    command.check(alembic_config(connection))
+def test_models_match_migration(alembic_config: Config) -> None:
+    command.check(alembic_config)
 
 
 def test_search_indexes_use_cosine_hnsw_and_gin(connection: Connection) -> None:
@@ -87,8 +51,8 @@ def test_search_indexes_use_cosine_hnsw_and_gin(connection: Connection) -> None:
     assert any("USING gin (search_vector)" in d for d in index_definitions)
 
 
-def test_upgrade_is_idempotent(connection: Connection) -> None:
-    command.upgrade(alembic_config(connection), "head")
+def test_upgrade_is_idempotent(alembic_config: Config) -> None:
+    command.upgrade(alembic_config, "head")
 
 
 def test_chunk_round_trips(session: Session) -> None:
@@ -140,6 +104,32 @@ def test_page_end_before_page_start_is_rejected(session: Session) -> None:
         session.flush()
 
 
+def test_page_zero_is_rejected(session: Session) -> None:
+    session.add(leave_policy(chunks=[annual_leave_chunk(page_start=0, page_end=0)]))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+def test_chunk_without_pages_is_accepted(session: Session) -> None:
+    session.add(leave_policy(chunks=[annual_leave_chunk(page_start=None, page_end=None)]))
+    session.flush()
+    session.expire_all()
+
+    chunk = session.scalars(select(Chunk)).one()
+    assert (chunk.page_start, chunk.page_end) == (None, None)
+
+
+@pytest.mark.parametrize(("page_start", "page_end"), [(None, 4), (3, None)])
+def test_chunk_with_only_one_page_is_rejected(
+    session: Session, page_start: int | None, page_end: int | None
+) -> None:
+    session.add(leave_policy(chunks=[annual_leave_chunk(page_start=page_start, page_end=page_end)]))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
 def test_wrong_embedding_length_is_rejected(session: Session) -> None:
     session.add(leave_policy(chunks=[annual_leave_chunk(embedding=[0.1] * 768)]))
 
@@ -154,8 +144,19 @@ def test_chunk_needs_existing_document(session: Session) -> None:
         session.flush()
 
 
-def test_downgrade_removes_tables(connection: Connection) -> None:
-    command.downgrade(alembic_config(connection), "base")
+def test_downgrading_past_nullable_pages_requires_pages_again(
+    alembic_config: Config, session: Session
+) -> None:
+    command.downgrade(alembic_config, BEFORE_NULLABLE_PAGES)
+    session.add(leave_policy(chunks=[annual_leave_chunk(page_start=None, page_end=None)]))
+
+    with pytest.raises(IntegrityError):
+        session.flush()
+    command.upgrade(alembic_config, "head")
+
+
+def test_downgrade_removes_tables(connection: Connection, alembic_config: Config) -> None:
+    command.downgrade(alembic_config, "base")
 
     table_names = inspect(connection).get_table_names()
     assert "documents" not in table_names
