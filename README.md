@@ -2,7 +2,7 @@
 
 A self-hosted HR policy assistant that answers **only** from your company's own HR policies, with a citation on every sentence.
 
-> **Status:** early scaffolding. The stack is locked ([STACK.md](STACK.md)); the features below are the v1 goal and are being built in the order listed in [STACK.md §8](STACK.md#8-build-order).
+> **Status:** early scaffolding. The stack is locked ([STACK.md](STACK.md)); the features below are the v1 goal and are being built in the order listed in [STACK.md §8](STACK.md#8-build-order); progress is tracked in [PROGRESS.md](PROGRESS.md).
 
 ## What it does
 
@@ -51,6 +51,7 @@ src/hrcheck/   application package (layers enforced by import-linter, see pyproj
 tests/         pytest suite
 .archify/      architecture diagrams
 STACK.md       locked stack and design decisions
+PROGRESS.md    build progress and change log
 ```
 
 Code quality is enforced by ruff (all rules), ty, import-linter and pytest, run on every commit by prek and in CI.
