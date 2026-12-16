@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from hrcheck.ingestion.splitting import TOKENIZER_MODEL
+
 REPO_ROOT = Path(__file__).parents[1]
 
 
@@ -35,3 +37,8 @@ def test_no_service_publishes_a_host_port(services: dict[str, dict]) -> None:
     # STACK.md §4: only the api (4.7) gets a port, bound to 127.0.0.1; until then, none.
     publishing = [name for name, service in services.items() if service.get("ports")]
     assert publishing == []
+
+
+def test_splitter_counts_tokens_with_the_embedding_model(services: dict[str, dict]) -> None:
+    # Section sizes are only right if they are counted the way the embed service reads them.
+    assert services["embed"]["command"] == ["--model-id", TOKENIZER_MODEL]
