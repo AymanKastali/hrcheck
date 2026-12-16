@@ -1,8 +1,10 @@
 """Runs migrations on the connection the caller passes in, or else on the configured database."""
 
+import structlog
 from alembic import context
 from sqlalchemy import Connection, create_engine, pool
 
+from hrcheck.logging_setup import configure_logging
 from hrcheck.settings import Settings
 from hrcheck.storage.database import database_url
 from hrcheck.storage.models import Base
@@ -15,9 +17,17 @@ def run_migrations(connection: Connection) -> None:
 
 
 def run_migrations_on_configured_database() -> None:
-    engine = create_engine(database_url(Settings.settings_cached()), poolclass=pool.NullPool)
-    with engine.connect() as connection:
-        run_migrations(connection)
+    # A settings error prints before logging exists; its message never echoes the input.
+    settings = Settings.settings_cached()
+    configure_logging(settings.log_level, settings.log_format)
+    try:
+        engine = create_engine(database_url(settings), poolclass=pool.NullPool)
+        with engine.connect() as connection:
+            run_migrations(connection)
+    except Exception:
+        # The Alembic CLI catches errors and prints them as plain text, so log one first.
+        structlog.get_logger(__name__).exception("migration failed")
+        raise
 
 
 if context.is_offline_mode():

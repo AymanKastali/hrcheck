@@ -9,7 +9,15 @@ REQUIRED_VARIABLES = {
     "POSTGRES_PASSWORD": "s3cret",
     "ANSWER_MODEL": "qwen3.5:9b",
 }
-OPTIONAL_VARIABLE_NAMES = ["POSTGRES_HOST", "REDIS_URL", "OLLAMA_URL", "EMBED_URL", "RERANK_URL"]
+OPTIONAL_VARIABLE_NAMES = [
+    "POSTGRES_HOST",
+    "REDIS_URL",
+    "OLLAMA_URL",
+    "EMBED_URL",
+    "RERANK_URL",
+    "LOG_LEVEL",
+    "LOG_FORMAT",
+]
 
 
 @pytest.fixture(autouse=True)
@@ -32,6 +40,27 @@ def test_defaults_point_at_compose_services() -> None:
     assert settings.answer_model == "qwen3.5:9b"
     assert str(settings.embed_url) == "http://embed/"
     assert str(settings.rerank_url) == "http://rerank/"
+
+
+def test_logs_default_to_info_as_json() -> None:
+    settings = Settings()
+
+    assert settings.log_level == "INFO"
+    assert settings.log_format == "json"
+
+
+def test_log_level_accepts_lowercase(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LOG_LEVEL", "warning")
+
+    assert Settings().log_level == "WARNING"
+
+
+@pytest.mark.parametrize(("name", "value"), [("LOG_LEVEL", "VERBOSE"), ("LOG_FORMAT", "xml")])
+def test_unknown_log_option_fails(monkeypatch: pytest.MonkeyPatch, name: str, value: str) -> None:
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValidationError):
+        Settings()
 
 
 @pytest.mark.parametrize("name", REQUIRED_VARIABLES)
