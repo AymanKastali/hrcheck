@@ -25,7 +25,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 ## 2. Ingestion
 
 - [x] 2.1 Document metadata model: policy name, version, effective date, country, employee group (Pydantic) (#8)
-- [ ] 2.2 Docling parsing of a text PDF / DOCX into its document tree, OCR off; fixture handbook in `tests/fixtures`
+- [x] 2.2 Docling parsing of a text PDF / DOCX into its document tree, OCR off; fixture handbook in `tests/fixtures`
 - [ ] 2.3 Section splitter on the Docling tree: section path, page numbers, size limits (under ~900 tokens, see STACK.md TEI settings); unit tests on the fixture
 - [ ] 2.4 Guard against forbidden content (personnel files, salaries, individual records): reject at upload with a clear error
 - [ ] 2.5 Embedding client for the `embed` service, batched, with retries
