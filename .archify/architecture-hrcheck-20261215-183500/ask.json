@@ -1,0 +1,253 @@
+{
+ "schema_version": 1,
+ "diagram_type": "sequence",
+ "meta": {
+  "title": "hrcheck: answering one question",
+  "output": ".archify/architecture-hrcheck-20261215-183500/ask-question.html",
+  "quality_profile": "showcase",
+  "locale": "en",
+  "parentHref": "overview.html"
+ },
+ "participants": [
+  {
+   "id": "ui",
+   "type": "frontend",
+   "label": "Streamlit",
+   "sublabel": "employee's browser"
+  },
+  {
+   "id": "api",
+   "type": "backend",
+   "label": "FastAPI",
+   "sublabel": "REST"
+  },
+  {
+   "id": "agent",
+   "type": "backend",
+   "label": "LangGraph",
+   "sublabel": "agent loop"
+  },
+  {
+   "id": "ollama",
+   "type": "cloud",
+   "label": "Ollama",
+   "sublabel": "qwen3.5:9b"
+  },
+  {
+   "id": "retriever",
+   "type": "backend",
+   "label": "Retriever",
+   "sublabel": "search_policies"
+  },
+  {
+   "id": "tei",
+   "type": "backend",
+   "label": "TEI",
+   "sublabel": "embed + rerank"
+  },
+  {
+   "id": "pg",
+   "type": "database",
+   "label": "Postgres",
+   "sublabel": "pgvector + FTS"
+  },
+  {
+   "id": "ground",
+   "type": "security",
+   "label": "Grounding",
+   "sublabel": "quote + HHEM"
+  }
+ ],
+ "segments": [
+  {
+   "from": 150,
+   "to": 258,
+   "label": "Plan"
+  },
+  {
+   "from": 266,
+   "to": 534,
+   "label": "Retrieve"
+  },
+  {
+   "from": 542,
+   "to": 598,
+   "label": "Draft"
+  },
+  {
+   "from": 606,
+   "to": 740,
+   "label": "Verify + respond"
+  }
+ ],
+ "messages": [
+  {
+   "id": "ask",
+   "from": "ui",
+   "to": "api",
+   "y": 162,
+   "label": "POST /ask",
+   "variant": "emphasis"
+  },
+  {
+   "id": "run",
+   "from": "api",
+   "to": "agent",
+   "y": 190,
+   "label": "run graph",
+   "variant": "emphasis"
+  },
+  {
+   "id": "plan",
+   "from": "agent",
+   "to": "ollama",
+   "y": 218,
+   "label": "which tool?"
+  },
+  {
+   "id": "tool",
+   "from": "ollama",
+   "to": "agent",
+   "y": 246,
+   "label": "call search_policies",
+   "variant": "return"
+  },
+  {
+   "id": "search",
+   "from": "agent",
+   "to": "retriever",
+   "y": 280,
+   "label": "search(query, profile)"
+  },
+  {
+   "id": "embq",
+   "from": "retriever",
+   "to": "tei",
+   "y": 308,
+   "label": "embed query"
+  },
+  {
+   "id": "vec",
+   "from": "tei",
+   "to": "retriever",
+   "y": 336,
+   "label": "vector",
+   "variant": "return"
+  },
+  {
+   "id": "sql",
+   "from": "retriever",
+   "to": "pg",
+   "y": 364,
+   "label": "hybrid SQL",
+   "note": "vector + FTS, RRF, country + group filter"
+  },
+  {
+   "id": "top20",
+   "from": "pg",
+   "to": "retriever",
+   "y": 436,
+   "label": "top 20 chunks",
+   "variant": "return"
+  },
+  {
+   "id": "rr",
+   "from": "retriever",
+   "to": "tei",
+   "y": 464,
+   "label": "rerank 20"
+  },
+  {
+   "id": "top6",
+   "from": "tei",
+   "to": "retriever",
+   "y": 492,
+   "label": "best 6",
+   "variant": "return"
+  },
+  {
+   "id": "chunks",
+   "from": "retriever",
+   "to": "agent",
+   "y": 520,
+   "label": "6 chunks",
+   "variant": "return"
+  },
+  {
+   "id": "draft",
+   "from": "agent",
+   "to": "ollama",
+   "y": 554,
+   "label": "answer as JSON",
+   "variant": "emphasis"
+  },
+  {
+   "id": "json",
+   "from": "ollama",
+   "to": "agent",
+   "y": 582,
+   "label": "sentence \u00b7 chunk ID \u00b7 quote",
+   "variant": "return"
+  },
+  {
+   "id": "verify",
+   "from": "agent",
+   "to": "ground",
+   "y": 616,
+   "label": "verify each sentence",
+   "variant": "security",
+   "note": "drop if quote not found or HHEM says unsupported"
+  },
+  {
+   "id": "kept",
+   "from": "ground",
+   "to": "agent",
+   "y": 672,
+   "label": "kept sentences or refuse",
+   "variant": "return"
+  },
+  {
+   "id": "answer",
+   "from": "agent",
+   "to": "api",
+   "y": 700,
+   "label": "answer + citations",
+   "variant": "return"
+  },
+  {
+   "id": "render",
+   "from": "api",
+   "to": "ui",
+   "y": 728,
+   "label": "show + highlight policy",
+   "variant": "return"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "emerald",
+   "title": "Agent budget",
+   "items": [
+    "At most 4 LLM calls per question",
+    "The agent may call get_section for more context before drafting"
+   ]
+  },
+  {
+   "dot": "rose",
+   "title": "Who decides",
+   "items": [
+    "The LLM only drafts",
+    "Plain code (quote match + HHEM) decides what the user sees",
+    "No surviving sentence \u2192 'not covered in your HR policies'",
+    "Every answer ends with 'for your case, contact HR'"
+   ]
+  },
+  {
+   "dot": "violet",
+   "title": "Tracing",
+   "items": [
+    "Every step is sent to Langfuse in the background"
+   ]
+  }
+ ]
+}

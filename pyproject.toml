@@ -1,0 +1,58 @@
+[project]
+name = "hrcheck"
+version = "0.1.0"
+description = "HR policy assistant that answers only from cited company HR policies"
+readme = "README.md"
+authors = [
+    { name = "ayman kastali", email = "aymankastali.backend@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "import-linter>=2.17",
+    "prek>=0.6.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+    "ty>=1.4.0",
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = ["D", "COM812", "ISC001", "CPY"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "INP001"]
+
+[tool.ty.environment]
+python-version = "3.14"
+
+[tool.ty.terminal]
+error-on-warning = true
+
+[tool.pytest]
+testpaths = ["tests"]
+
+[tool.importlinter]
+root_packages = ["hrcheck"]
+
+# Layers follow .archify's overview diagram, highest first. `|` = siblings that may not import each other.
+# Parentheses make a layer optional, so the contract holds while modules are still being written.
+[[tool.importlinter.contracts]]
+name = "Architecture layers"
+type = "layers"
+containers = ["hrcheck"]
+layers = [
+    "(ui) | (api) | (worker)",
+    "(agent)",
+    "(grounding) | (retriever) | (conflicts) | (ingestion)",
+    "(storage)",
+]

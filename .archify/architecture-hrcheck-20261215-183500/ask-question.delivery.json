@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "040ba80d-db9a-4334-a4cd-7da0767ee811",
+  "status": "current",
+  "command": "deliver",
+  "type": "sequence",
+  "input": "/home/qas/Documents/me/hrcheck/.archify/architecture-hrcheck-20261215-183500/ask.json",
+  "output": "/home/qas/Documents/me/hrcheck/.archify/architecture-hrcheck-20261215-183500/ask-question.html",
+  "specification": {
+    "sha256": "4a82b6dde5739ba0a3f5ea2e62fec734eb840a5b0189d5b7ad6768b43ab9cb67",
+    "bytes": 4403
+  },
+  "artifact": {
+    "sha256": "19a81c9abc22abdc6859b5ddb30caa337d812f5ec47247199af99e954f3b3e7d",
+    "bytes": 946136
+  }
+}

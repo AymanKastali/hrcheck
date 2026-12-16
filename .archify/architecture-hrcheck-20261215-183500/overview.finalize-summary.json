@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/home/qas/Documents/me/hrcheck/.archify/architecture-hrcheck-20261215-183500/overview.json",
+    "sha256": "9c2e3134d9549fb8c5436294a95d80a8302a73248ce858742ff2d09e09fa7ff0",
+    "bytes": 7411
+  },
+  "artifact": {
+    "path": "/home/qas/Documents/me/hrcheck/.archify/architecture-hrcheck-20261215-183500/overview.html",
+    "sha256": "65e77d77d686370844823c348d9dc033a6a481a6e4e295ddc4adc4d2d860610b",
+    "bytes": 966724
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/home/qas/Documents/me/hrcheck/.archify/architecture-hrcheck-20261215-183500/overview.finalize.json",
+    "summaryReceipt": "/home/qas/Documents/me/hrcheck/.archify/architecture-hrcheck-20261215-183500/overview.finalize-summary.json",
+    "browserCheckReceipt": "/home/qas/Documents/me/hrcheck/.archify/architecture-hrcheck-20261215-183500/overview.browser-check.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.3.5",
+    "availableVersion": "3.3.5",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-15T14:16:10.521Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 3173,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

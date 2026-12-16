@@ -1,0 +1,168 @@
+{
+ "schema_version": 1,
+ "diagram_type": "dataflow",
+ "meta": {
+  "title": "hrcheck: ingesting a policy",
+  "output": ".archify/architecture-hrcheck-20261215-183500/ingestion.html",
+  "quality_profile": "showcase",
+  "locale": "en",
+  "parentHref": "overview.html"
+ },
+ "stages": [
+  {
+   "label": "Upload"
+  },
+  {
+   "label": "Queue + file"
+  },
+  {
+   "label": "Parse"
+  },
+  {
+   "label": "Embed"
+  },
+  {
+   "label": "Store"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "ui",
+   "type": "frontend",
+   "label": "Streamlit",
+   "sublabel": "HR upload form",
+   "stage": 0
+  },
+  {
+   "id": "api",
+   "type": "backend",
+   "label": "FastAPI",
+   "sublabel": "POST /documents",
+   "stage": 0
+  },
+  {
+   "id": "uploads",
+   "type": "database",
+   "label": "Uploads volume",
+   "sublabel": "original policy",
+   "stage": 1
+  },
+  {
+   "id": "redis",
+   "type": "messagebus",
+   "label": "Redis",
+   "sublabel": "Celery queue",
+   "stage": 1
+  },
+  {
+   "id": "docling",
+   "type": "backend",
+   "label": "Docling",
+   "sublabel": "worker \u00b7 OCR off",
+   "stage": 2
+  },
+  {
+   "id": "splitter",
+   "type": "backend",
+   "label": "Section splitter",
+   "sublabel": "tags each chunk",
+   "stage": 2
+  },
+  {
+   "id": "embed",
+   "type": "backend",
+   "label": "Embeddings",
+   "sublabel": "bge-m3 \u00b7 TEI",
+   "stage": 3
+  },
+  {
+   "id": "pg",
+   "type": "database",
+   "label": "Postgres",
+   "sublabel": "policy chunks + pgvector",
+   "stage": 4
+  }
+ ],
+ "flows": [
+  {
+   "id": "pdf",
+   "from": "ui",
+   "to": "api",
+   "label": "policy + metadata",
+   "variant": "emphasis"
+  },
+  {
+   "id": "save",
+   "from": "api",
+   "to": "uploads",
+   "label": "save file",
+   "variant": "emphasis"
+  },
+  {
+   "id": "enqueue",
+   "from": "api",
+   "to": "redis",
+   "label": "job",
+   "variant": "dashed"
+  },
+  {
+   "id": "pick",
+   "from": "redis",
+   "to": "docling",
+   "label": "job id",
+   "variant": "dashed"
+  },
+  {
+   "id": "read",
+   "from": "uploads",
+   "to": "docling",
+   "label": "file bytes",
+   "variant": "emphasis"
+  },
+  {
+   "id": "doc",
+   "from": "docling",
+   "to": "splitter",
+   "label": "structured doc",
+   "variant": "emphasis"
+  },
+  {
+   "id": "chunks",
+   "from": "splitter",
+   "to": "embed",
+   "label": "chunk text",
+   "variant": "emphasis"
+  },
+  {
+   "id": "vectors",
+   "from": "embed",
+   "to": "pg",
+   "label": "vectors",
+   "variant": "emphasis"
+  },
+  {
+   "id": "rows",
+   "from": "splitter",
+   "to": "pg",
+   "label": "text + tags"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "amber",
+   "title": "Chunk tags",
+   "items": [
+    "policy \u00b7 version \u00b7 effective date \u00b7 country \u00b7 employee group \u00b7 section path",
+    "Country + group tags drive the per-user filter; section path is what citations point to",
+    "Personnel files and salaries are never indexed"
+   ]
+  },
+  {
+   "dot": "emerald",
+   "title": "Why a queue",
+   "items": [
+    "Parsing is slow; the upload returns at once and the worker runs in the background"
+   ]
+  }
+ ]
+}

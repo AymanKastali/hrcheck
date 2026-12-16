@@ -1,0 +1,411 @@
+{
+ "schema_version": 1,
+ "diagram_type": "architecture",
+ "meta": {
+  "title": "hrcheck: system overview",
+  "output": ".archify/architecture-hrcheck-20261215-183500/overview.html",
+  "quality_profile": "showcase",
+  "locale": "en"
+ },
+ "components": [
+  {
+   "id": "user",
+   "type": "external",
+   "label": "Employee / HR team",
+   "sublabel": "browser",
+   "pos": [
+    20,
+    232
+   ],
+   "size": [
+    120,
+    60
+   ]
+  },
+  {
+   "id": "ui",
+   "type": "frontend",
+   "label": "Streamlit UI",
+   "sublabel": "chat + PDF viewer :8501",
+   "pos": [
+    250,
+    230
+   ],
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "api",
+   "type": "backend",
+   "label": "FastAPI",
+   "sublabel": "REST :8000",
+   "pos": [
+    480,
+    230
+   ],
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "agent",
+   "type": "backend",
+   "label": "LangGraph agent",
+   "sublabel": "\u22644 LLM calls per question",
+   "tag": "open detail",
+   "href": "ask-question.html",
+   "explanation": "Decides which tool to call (search_policies, get_section), asks the LLM for a JSON answer, then passes the draft to the grounding check. Double-click to open the step-by-step question flow.",
+   "pos": [
+    720,
+    230
+   ],
+   "size": [
+    220,
+    64
+   ]
+  },
+  {
+   "id": "ollama",
+   "type": "cloud",
+   "label": "Ollama",
+   "sublabel": "qwen3.5:9b \u00b7 8k ctx",
+   "tag": "GPU 8 GB",
+   "pos": [
+    1050,
+    230
+   ],
+   "size": [
+    140,
+    64
+   ]
+  },
+  {
+   "id": "retriever",
+   "type": "backend",
+   "label": "Retriever",
+   "sublabel": "search_policies tool",
+   "explanation": "A LangChain BaseRetriever over our own SQL: embeds the query, runs hybrid search filtered by the user's country and employee group, then reranks.",
+   "pos": [
+    755,
+    410
+   ],
+   "size": [
+    150,
+    64
+   ],
+   "tag": "in api container"
+  },
+  {
+   "id": "embed",
+   "type": "backend",
+   "label": "Embeddings",
+   "sublabel": "bge-m3 \u00b7 TEI",
+   "pos": [
+    580,
+    570
+   ],
+   "size": [
+    140,
+    64
+   ]
+  },
+  {
+   "id": "rerank",
+   "type": "backend",
+   "label": "Reranker",
+   "sublabel": "bge-reranker-v2-m3 \u00b7 TEI",
+   "pos": [
+    1050,
+    410
+   ],
+   "size": [
+    160,
+    64
+   ]
+  },
+  {
+   "id": "postgres",
+   "type": "database",
+   "label": "Postgres + pgvector",
+   "sublabel": "policy chunks \u00b7 vector + FTS",
+   "pos": [
+    755,
+    570
+   ],
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "grounding",
+   "type": "security",
+   "label": "Grounding check",
+   "sublabel": "quote match + HHEM",
+   "tag": "drop or refuse",
+   "explanation": "Plain code decides what reaches the user: each sentence's quote must appear word for word in its cited chunk and HHEM must judge it supported. If no sentence survives, the answer is 'not covered in your HR policies'.",
+   "pos": [
+    650,
+    70
+   ],
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "playbook",
+   "type": "security",
+   "label": "Conflict check",
+   "sublabel": "policy vs policy",
+   "tag": "cites both",
+   "pos": [
+    860,
+    70
+   ],
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "uploads",
+   "type": "database",
+   "label": "Uploads volume",
+   "sublabel": "original policies",
+   "pos": [
+    520,
+    410
+   ],
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "redis",
+   "type": "messagebus",
+   "label": "Redis",
+   "sublabel": "Celery broker",
+   "pos": [
+    330,
+    410
+   ],
+   "size": [
+    150,
+    60
+   ]
+  },
+  {
+   "id": "worker",
+   "type": "backend",
+   "label": "Ingestion worker",
+   "sublabel": "Docling \u00b7 section splitter",
+   "tag": "open detail",
+   "href": "ingestion.html",
+   "explanation": "Parses each uploaded HR policy, splits it by section, tags every chunk with policy, version, effective date, country, employee group and section path, embeds it and stores it. Personnel files are never indexed. Double-click to open the ingestion flow.",
+   "pos": [
+    330,
+    570
+   ],
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "langfuse",
+   "type": "cloud",
+   "label": "Langfuse",
+   "sublabel": "traces :3000",
+   "pos": [
+    480,
+    70
+   ],
+   "size": [
+    150,
+    64
+   ]
+  }
+ ],
+ "boundaries": [
+  {
+   "kind": "region",
+   "label": "Docker Compose \u00b7 native engine \u00b7 ports on 127.0.0.1",
+   "wraps": [
+    "ui",
+    "api",
+    "agent",
+    "ollama",
+    "retriever",
+    "embed",
+    "rerank",
+    "postgres",
+    "grounding",
+    "playbook",
+    "uploads",
+    "redis",
+    "worker",
+    "langfuse"
+   ]
+  }
+ ],
+ "connections": [
+  {
+   "id": "use",
+   "from": "user",
+   "to": "ui",
+   "label": "ask / upload",
+   "variant": "emphasis"
+  },
+  {
+   "id": "rest",
+   "from": "ui",
+   "to": "api",
+   "label": "REST",
+   "variant": "emphasis"
+  },
+  {
+   "id": "run",
+   "from": "api",
+   "to": "agent",
+   "label": "question",
+   "variant": "emphasis"
+  },
+  {
+   "id": "llm",
+   "from": "agent",
+   "to": "ollama",
+   "label": "prompt \u2192 JSON",
+   "variant": "emphasis"
+  },
+  {
+   "id": "search",
+   "from": "agent",
+   "to": "retriever",
+   "label": "search_policies"
+  },
+  {
+   "id": "q-vector",
+   "from": "retriever",
+   "to": "embed",
+   "label": "query vector"
+  },
+  {
+   "id": "hybrid",
+   "from": "retriever",
+   "to": "postgres",
+   "label": "hybrid search"
+  },
+  {
+   "id": "rerank-call",
+   "from": "retriever",
+   "to": "rerank",
+   "label": "20 \u2192 6"
+  },
+  {
+   "id": "verify",
+   "from": "agent",
+   "to": "grounding",
+   "label": "verify draft",
+   "variant": "security"
+  },
+  {
+   "id": "playbook-call",
+   "from": "agent",
+   "to": "playbook",
+   "label": "compare policies",
+   "variant": "security"
+  },
+  {
+   "id": "save",
+   "from": "api",
+   "to": "uploads",
+   "label": "save file"
+  },
+  {
+   "id": "enqueue",
+   "from": "api",
+   "to": "redis",
+   "label": "enqueue",
+   "variant": "dashed"
+  },
+  {
+   "id": "job",
+   "from": "redis",
+   "to": "worker",
+   "label": "job",
+   "variant": "dashed"
+  },
+  {
+   "id": "read-pdf",
+   "from": "worker",
+   "to": "uploads",
+   "label": "read file"
+  },
+  {
+   "id": "c-vectors",
+   "from": "worker",
+   "to": "embed",
+   "label": "embed"
+  },
+  {
+   "id": "store",
+   "from": "worker",
+   "to": "postgres",
+   "label": "chunks + vectors",
+   "fromSide": "bottom",
+   "toSide": "bottom",
+   "via": [
+    [
+     405,
+     684
+    ],
+    [
+     830,
+     684
+    ]
+   ]
+  },
+  {
+   "id": "trace",
+   "from": "api",
+   "to": "langfuse",
+   "label": "traces",
+   "variant": "dashed"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "emerald",
+   "title": "Ask (read path)",
+   "items": [
+    "Agent \u2192 Retriever \u2192 Embeddings, Postgres, Reranker",
+    "Search filtered by the user's country and employee group",
+    "LLM drafts JSON: sentence, chunk ID, exact quote",
+    "Grounding check keeps only supported sentences, else refuses",
+    "Agent, Retriever, Grounding and Conflict check run inside the api container"
+   ]
+  },
+  {
+   "dot": "amber",
+   "title": "Upload (write path)",
+   "items": [
+    "HR uploads a policy; the API saves it and queues a job in Redis",
+    "Worker writes chunks and vectors into the same Postgres and Embeddings the Retriever reads",
+    "Policies only: no personnel files or salaries"
+   ]
+  },
+  {
+   "dot": "violet",
+   "title": "Quality",
+   "items": [
+    "Langfuse (with ClickHouse + MinIO) traces every step",
+    "DeepEval on our own ~150 HR questions + refusal tests, graded by gemma3:4b, on demand"
+   ]
+  }
+ ]
+}
