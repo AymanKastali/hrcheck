@@ -16,6 +16,8 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev --no-edi
 FROM python:3.14-slim-trixie
 RUN useradd --create-home --uid 1000 app
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
+# The alembic CLI reads [tool.alembic] from pyproject.toml in the working directory.
+COPY --from=builder /app/pyproject.toml /app/pyproject.toml
 ENV PATH="/app/.venv/bin:$PATH"
 WORKDIR /app
 USER app

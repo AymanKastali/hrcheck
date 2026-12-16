@@ -74,6 +74,7 @@ layers = [
     "(storage)",
 ]
 
-# No alembic.ini: env.py builds the database URL from Settings.
+# No alembic.ini: env.py builds the database URL from Settings. A package path, not a file path,
+# so the image (installed package, no src/) finds the migrations too.
 [tool.alembic]
-script_location = "%(here)s/src/hrcheck/storage/migrations"
+script_location = "hrcheck.storage:migrations"
