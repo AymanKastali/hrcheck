@@ -42,9 +42,12 @@ def test_missing_required_variable_fails(monkeypatch: pytest.MonkeyPatch, name: 
         Settings()
 
 
+@pytest.mark.parametrize("blank_value", ["", "   "])
 @pytest.mark.parametrize("name", REQUIRED_VARIABLES)
-def test_empty_required_variable_fails(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
-    monkeypatch.setenv(name, "")
+def test_blank_required_variable_fails(
+    monkeypatch: pytest.MonkeyPatch, name: str, blank_value: str
+) -> None:
+    monkeypatch.setenv(name, blank_value)
 
     with pytest.raises(ValidationError):
         Settings()
@@ -61,6 +64,27 @@ def test_password_is_hidden() -> None:
     settings = Settings()
 
     assert "s3cret" not in repr(settings)
+    assert "s3cret" not in str(settings)
+
+
+def test_password_in_redis_url_is_hidden(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("REDIS_URL", "redis://:hunter2@redis:6379/0")
+
+    settings = Settings()
+
+    assert "hunter2" not in repr(settings)
+    assert "hunter2" not in str(settings)
+
+
+def test_password_in_malformed_redis_url_is_hidden_from_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("REDIS_URL", "redis://:hunter2@redis:notaport/0")
+
+    with pytest.raises(ValidationError) as error:
+        Settings()
+
+    assert "hunter2" not in str(error.value)
 
 
 def test_settings_are_read_only() -> None:
@@ -76,3 +100,26 @@ def test_empty_optional_variable_falls_back_to_default(monkeypatch: pytest.Monke
     settings = Settings()
 
     assert settings.postgres_host == "postgres"
+
+
+def test_blank_optional_name_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("POSTGRES_HOST", "   ")
+
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+def test_password_keeps_surrounding_spaces(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("POSTGRES_PASSWORD", " pass word ")
+
+    settings = Settings()
+
+    assert settings.postgres_password.get_secret_value() == " pass word "
+
+
+@pytest.mark.parametrize("name", ["POSTGRES_HOST", "POSTGRES_USER", "POSTGRES_DB", "ANSWER_MODEL"])
+def test_name_with_surrounding_spaces_fails(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    monkeypatch.setenv(name, " hrcheck ")
+
+    with pytest.raises(ValidationError):
+        Settings()
