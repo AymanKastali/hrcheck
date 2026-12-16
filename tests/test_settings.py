@@ -1,31 +1,17 @@
 import pytest
 from pydantic import ValidationError
+from settings_environment import REQUIRED_VARIABLES, set_minimal_settings_environment
 
-from hrcheck.settings import Settings
+from hrcheck.settings import TEI_MAX_CLIENT_BATCH_SIZE, Settings
 
-REQUIRED_VARIABLES = {
-    "POSTGRES_USER": "hrcheck",
-    "POSTGRES_DB": "hrcheck",
-    "POSTGRES_PASSWORD": "s3cret",
-    "ANSWER_MODEL": "qwen3.5:9b",
-}
-OPTIONAL_VARIABLE_NAMES = [
-    "POSTGRES_HOST",
-    "REDIS_URL",
-    "OLLAMA_URL",
-    "EMBED_URL",
-    "RERANK_URL",
-    "LOG_LEVEL",
-    "LOG_FORMAT",
-]
+DEFAULT_EMBED_BATCH_SIZE = 8  # well below TEI's limit of 32 texts per request
+DEFAULT_EMBED_TIMEOUT_SECONDS = 120.0  # a batch takes tens of seconds on the CPU
+DEFAULT_EMBED_MAX_ATTEMPTS = 3  # the first try and two retries
 
 
 @pytest.fixture(autouse=True)
 def required_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name, value in REQUIRED_VARIABLES.items():
-        monkeypatch.setenv(name, value)
-    for name in OPTIONAL_VARIABLE_NAMES:
-        monkeypatch.delenv(name, raising=False)
+    set_minimal_settings_environment(monkeypatch)
 
 
 def test_defaults_point_at_compose_services() -> None:
@@ -40,6 +26,39 @@ def test_defaults_point_at_compose_services() -> None:
     assert settings.answer_model == "qwen3.5:9b"
     assert str(settings.embed_url) == "http://embed/"
     assert str(settings.rerank_url) == "http://rerank/"
+
+
+def test_embed_requests_default_to_small_batches_and_three_attempts() -> None:
+    settings = Settings()
+
+    assert settings.embed_batch_size == DEFAULT_EMBED_BATCH_SIZE
+    assert settings.embed_timeout_seconds == DEFAULT_EMBED_TIMEOUT_SECONDS
+    assert settings.embed_max_attempts == DEFAULT_EMBED_MAX_ATTEMPTS
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("EMBED_BATCH_SIZE", "0"),
+        ("EMBED_BATCH_SIZE", str(TEI_MAX_CLIENT_BATCH_SIZE + 1)),  # TEI would refuse every request
+        ("EMBED_TIMEOUT_SECONDS", "0"),
+        ("EMBED_MAX_ATTEMPTS", "0"),
+        ("EMBED_MAX_ATTEMPTS", "7"),  # waits would pass a minute
+    ],
+)
+def test_out_of_range_embed_option_fails(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+def test_embed_batch_size_may_reach_tei_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EMBED_BATCH_SIZE", str(TEI_MAX_CLIENT_BATCH_SIZE))
+
+    assert Settings().embed_batch_size == TEI_MAX_CLIENT_BATCH_SIZE
 
 
 def test_logs_default_to_info_as_json() -> None:

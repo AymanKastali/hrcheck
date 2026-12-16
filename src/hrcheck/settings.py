@@ -10,6 +10,7 @@ from pydantic import (
     BeforeValidator,
     Field,
     HttpUrl,
+    PositiveFloat,
     RedisDsn,
     SecretStr,
     StringConstraints,
@@ -24,6 +25,11 @@ type UnpaddedName = Annotated[str, StringConstraints(pattern=r"^\S(.*\S)?$")]
 type LogLevel = Annotated[
     Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"], BeforeValidator(str.upper)
 ]
+# TEI's default MAX_CLIENT_BATCH_SIZE, unchanged in compose.yaml; larger requests are refused.
+TEI_MAX_CLIENT_BATCH_SIZE = 32
+type EmbedBatchSize = Annotated[int, Field(ge=1, le=TEI_MAX_CLIENT_BATCH_SIZE)]
+# The cap keeps the waits between retries under a minute (backoff in hrcheck.embedding).
+type EmbedAttempts = Annotated[int, Field(ge=1, le=6)]
 # json: one JSON object per line, for log collectors; console: colored text, for reading by hand.
 type LogFormat = Literal["json", "console"]
 
@@ -50,6 +56,12 @@ class Settings(BaseSettings):
 
     embed_url: HttpUrl = HttpUrl("http://embed")
     rerank_url: HttpUrl = HttpUrl("http://rerank")
+
+    # Smaller than TEI allows: each request stays well inside the timeout on the CPU, and a retry
+    # repeats less work.
+    embed_batch_size: EmbedBatchSize = 8
+    embed_timeout_seconds: PositiveFloat = 120.0
+    embed_max_attempts: EmbedAttempts = 3
 
     log_level: LogLevel = "INFO"
     log_format: LogFormat = "json"

@@ -567,6 +567,7 @@ source = { editable = "." }
 dependencies = [
     { name = "alembic" },
     { name = "docling" },
+    { name = "httpx" },
     { name = "pgvector" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic-extra-types", extra = ["pycountry"] },
@@ -597,6 +598,7 @@ dev = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.20.1" },
     { name = "docling", specifier = ">=2.159.0" },
+    { name = "httpx", specifier = ">=0.29.0" },
     { name = "pgvector", specifier = ">=0.5.1" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.10" },
     { name = "pydantic-extra-types", extras = ["pycountry"], specifier = ">=2.11.1" },
