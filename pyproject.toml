@@ -8,8 +8,12 @@ authors = [
 ]
 requires-python = ">=3.14"
 dependencies = [
+    "alembic>=1.20.1",
+    "pgvector>=0.5.1",
+    "psycopg[binary]>=3.3.10",
     "pydantic-extra-types[pycountry]>=2.11.1",
     "pydantic-settings>=2.16.4",
+    "sqlalchemy>=2.1.10",
 ]
 
 [build-system]
@@ -23,6 +27,7 @@ dev = [
     "prek>=0.6.1",
     "pytest>=9.2.0",
     "ruff>=0.17.7",
+    "testcontainers[postgres]>=4.15.0",
     "ty>=1.4.0",
 ]
 
@@ -34,11 +39,13 @@ select = ["ALL"]
 ignore = ["D", "COM812", "ISC001", "CPY"]
 
 [tool.ruff.lint.flake8-type-checking]
-# Pydantic reads field annotations at runtime, so their imports cannot move under TYPE_CHECKING.
-runtime-evaluated-base-classes = ["pydantic.BaseModel"]
+# Pydantic and SQLAlchemy read annotations at runtime; their imports cannot move under TYPE_CHECKING.
+runtime-evaluated-base-classes = ["pydantic.BaseModel", "hrcheck.storage.models.Base"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "INP001"]
+"tests/**" = ["S101", "S105", "INP001"]  # S105: tests use fake passwords
+# Alembic loads these by file path, not as a package, and they follow its template.
+"src/hrcheck/storage/migrations/**" = ["INP001", "TC003"]
 
 [tool.ty.environment]
 python-version = "3.14"
@@ -64,3 +71,7 @@ layers = [
     "(grounding) | (retriever) | (conflicts) | (ingestion)",
     "(storage)",
 ]
+
+# No alembic.ini: env.py builds the database URL from Settings.
+[tool.alembic]
+script_location = "%(here)s/src/hrcheck/storage/migrations"
