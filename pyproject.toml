@@ -44,6 +44,12 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "INP001"]  # S105: tests use fake passwords
+# Alembic loads these by file path, not as a package, and they follow its template.
+"src/hrcheck/storage/migrations/**" = ["INP001", "TC003"]
+
+[tool.ruff.lint.flake8-type-checking]
+# SQLAlchemy reads the `Mapped[...]` annotations at runtime.
+runtime-evaluated-base-classes = ["hrcheck.storage.models.Base"]
 
 [tool.ty.environment]
 python-version = "3.14"
@@ -69,3 +75,7 @@ layers = [
     "(grounding) | (retriever) | (conflicts) | (ingestion)",
     "(storage)",
 ]
+
+# No alembic.ini: env.py builds the database URL from Settings.
+[tool.alembic]
+script_location = "%(here)s/src/hrcheck/storage/migrations"
