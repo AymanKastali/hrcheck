@@ -57,3 +57,9 @@ repos:
         language: system
         files: ^(Dockerfile|\.dockerignore|pyproject\.toml|uv\.lock|src/)
         pass_filenames: false
+      - id: compose-config
+        name: compose file is valid
+        entry: env DOCKER_CONTEXT=default docker compose --env-file .env.example config --quiet
+        language: system
+        files: ^(compose\.yaml|\.env\.example)$
+        pass_filenames: false

@@ -1,0 +1,36 @@
+# Services for hrcheck. No host ports: everything talks over the internal Compose network (STACK.md §4).
+services:
+  postgres:
+    image: pgvector/pgvector:1.0.0-pg18
+    environment:
+      POSTGRES_USER: hrcheck
+      POSTGRES_DB: hrcheck
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pg-data:/var/lib/postgresql  # pg18 images keep data in a versioned subdirectory of this path
+    healthcheck:
+      # TCP, not the socket: the first-start init server listens on the socket only.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, hrcheck, -d, hrcheck]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+    deploy:
+      resources:
+        limits: { memory: 1g }
+
+  redis:
+    image: redis:8.6
+    # Error when full instead of being OOM-killed at the container limit (default policy: noeviction).
+    command: [redis-server, --maxmemory, 400mb]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits: { memory: 512m }
+
+volumes:
+  pg-data:
