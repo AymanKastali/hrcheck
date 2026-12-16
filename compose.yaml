@@ -1,11 +1,15 @@
 # Services for hrcheck. No host ports: everything talks over the internal Compose network (STACK.md §4).
+# Postgres creates the database with these; app services log in with them.
+x-postgres-credentials: &postgres-credentials
+  POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+  POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+
 services:
   postgres:
     image: pgvector/pgvector:1.0.0-pg18
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
-      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      <<: *postgres-credentials
     volumes:
       - pg-data:/var/lib/postgresql  # pg18 images keep data in a versioned subdirectory of this path
     healthcheck:
@@ -18,6 +22,24 @@ services:
     deploy:
       resources:
         limits: { memory: 1g }
+
+  # Brings the schema to the latest migration, then exits. App services depend on it with
+  # condition service_completed_successfully, so they never start on an old schema.
+  migrate:
+    build: .
+    image: hrcheck:dev  # the one app image, same tag as `make image`
+    command: [alembic, upgrade, head]
+    environment:
+      <<: *postgres-credentials
+      ANSWER_MODEL: ${ANSWER_MODEL:?set ANSWER_MODEL in .env}  # unused here, but Settings requires it
+      LOG_LEVEL: ${LOG_LEVEL:-}  # empty means the Settings default
+      LOG_FORMAT: ${LOG_FORMAT:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"  # a failed migration stays failed and blocks its dependants, instead of retrying
+    deploy:
+      resources:
+        limits: { memory: 256m }
 
   redis:
     image: redis:8.6

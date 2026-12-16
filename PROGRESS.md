@@ -19,7 +19,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 - [x] 1.3 `embed` and `rerank` TEI services with `hf-cache` volume and health checks (#5)
 - [x] 1.4 Settings module (pydantic-settings): service URLs and answer model read from env; `.env.example`
 - [x] 1.5 SQLAlchemy 2.0 models for documents and chunks (pgvector column, full-text column, tag columns) + Alembic setup (#9)
-- [ ] 1.6 `migrate` service that runs `alembic upgrade head` once; other app services wait on it
+- [x] 1.6 `migrate` service that runs `alembic upgrade head` once; other app services wait on it (each adds the `depends_on` when it lands: 2.7, 4.7, 8.1)
 - [ ] 1.7 `make up` / `make down` and a smoke test that every service reports healthy
 
 ## 2. Ingestion
@@ -91,6 +91,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 
 Newest first. One line per merged PR: date, task ID, what landed, PR.
 
+- 2026-12-16: 1.6 one-shot `migrate` service (`alembic upgrade head` after a healthy `postgres`, no restart); the image now carries `pyproject.toml` and finds migrations as a package resource (#11)
 - 2026-12-16: 1.5 `documents` and `chunks` SQLAlchemy models (pgvector HNSW cosine, generated `tsvector`), Alembic in `[tool.alembic]` with the first migration, testcontainers tests (#9)
 - 2026-12-16: 2.1 `DocumentMetadata` (policy name, version, effective date, ISO country, employee groups from a fixed `EmployeeGroup` list) (#8)
 - 2026-12-16: 1.4 pydantic-settings `Settings` (service URLs, answer model); Compose reads `POSTGRES_USER`, `POSTGRES_DB`, `ANSWER_MODEL` from `.env` (#6)
