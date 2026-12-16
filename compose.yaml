@@ -67,6 +67,32 @@ services:
         reservations:
           devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
 
+  embed: &tei
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4
+    command: [--model-id, BAAI/bge-m3]
+    environment:
+      # Small warm-up batch (the default 16384 tokens needs ~14 GB of RAM); it also cuts inputs at 1024 tokens.
+      MAX_BATCH_TOKENS: 1024
+      TOKENIZATION_WORKERS: 2  # default is one per CPU thread, each with its own tokenizer in memory
+    volumes:
+      - hf-cache:/data
+    healthcheck:
+      # TEI listens only once the model is downloaded and loaded.
+      test: [CMD, curl, -f, http://localhost/health]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30m  # covers a first ~2.3 GB download (bge-m3)
+      start_interval: 5s
+    deploy:
+      resources:
+        limits: { memory: 2560m }  # bge-m3 alone needs ~1.9 GB; 2g left ~110 MiB to spare
+
+  rerank:
+    <<: *tei
+    command: [--model-id, Alibaba-NLP/gte-reranker-modernbert-base]
+
 volumes:
   pg-data:
   ollama-models:
+  hf-cache:

@@ -4,6 +4,8 @@
 
 Status: **locked** on 2026-12-15. Changes are allowed only through the pre-agreed fallbacks in section 6.
 
+Changed on 2026-12-16: reranker switched to its §6 fallback, and both TEI services capped at 1024-token batches, after measuring them on the laptop (task 1.3; see [TEI settings](#tei-settings)).
+
 ## 1. The product
 
 An assistant that answers questions **only from the company's own HR policies**.
@@ -66,8 +68,8 @@ The LLM drafts; deterministic code decides what reaches the user.
 | Models | Model server | Ollama | `ollama` (`ollama/ollama:0.40.22`) | GPU | internal | 4 GB |
 | Models | Answer LLM | `qwen3.5:9b` (4-bit), 8k context | `ollama` | GPU (~7 GB) | — | shared |
 | Models | Eval grader | `gemma3:4b`, loaded only while evals run | `ollama` | GPU | — | shared |
-| Models | Embeddings | `BAAI/bge-m3` | `embed` (`text-embeddings-inference:cpu-1.9`) | CPU | internal | 2 GB |
-| Models | Reranker | `BAAI/bge-reranker-v2-m3`, reranks top 20 → keeps 6 | `rerank` (`text-embeddings-inference:cpu-1.9`) | CPU | internal | 2 GB |
+| Models | Embeddings | `BAAI/bge-m3` | `embed` (`text-embeddings-inference:cpu-1.9.4`) | CPU | internal | 2.5 GB |
+| Models | Reranker | `Alibaba-NLP/gte-reranker-modernbert-base`, reranks top 20 → keeps 6 | `rerank` (`text-embeddings-inference:cpu-1.9.4`) | CPU | internal | 2.5 GB |
 | Models | Citation check | Exact quote match + HHEM-2.1-Open (`vectara/hallucination_evaluation_model`) via `transformers` | `api` | CPU | — | in api |
 | Ingestion | PDF parsing | Docling, OCR off by default | `worker` | CPU | — | 4 GB |
 | Ingestion | Section splitting | Own code on Docling's document tree; each chunk tagged with policy, version, effective date, country, employee group and section path | `worker` | CPU | — | in worker |
@@ -93,7 +95,7 @@ The LLM drafts; deterministic code decides what reaches the user.
 | Docker | Volumes | `ollama-models`, `pg-data`, `hf-cache`, `clickhouse-data`, `minio-data`, `uploads` | — | — | — | — |
 | Tooling | Code quality | uv, ruff, ty, pytest | app image | — | — | — |
 
-**Budget:** about 7.5 of 8 GB VRAM (including ~0.4 GB used by the desktop). Memory limits total about 21.5 GB; expected real use is 10–12 GB of the ~20 GB free. Close heavy apps while ingesting.
+**Budget:** about 7.5 of 8 GB VRAM (including ~0.4 GB used by the desktop). Memory limits total about 22.5 GB; expected real use is 10–12 GB of the ~20 GB free. Close heavy apps while ingesting.
 
 ### Ollama settings
 
@@ -104,6 +106,23 @@ OLLAMA_KEEP_ALIVE=5m         # free the GPU when idle
 OLLAMA_FLASH_ATTENTION=1     # lower memory use for the context window
 OLLAMA_KV_CACHE_TYPE=q8_0    # halves context memory
 ```
+
+### TEI settings
+
+```bash
+MAX_BATCH_TOKENS=1024      # TEI warms up with a full batch; the default 16384 needs ~14 GB of RAM per container
+TOKENIZATION_WORKERS=2     # default is one per CPU thread, each with its own tokenizer in memory
+```
+
+Measured on the laptop (task 1.3), 20 sections of ~560 tokens:
+
+| Model | Memory | Rerank 20 sections |
+| --- | --- | --- |
+| `bge-m3` | 1.9 GB | — |
+| `bge-reranker-v2-m3` | 2.8 GB | 50 s: twice the whole 25 s budget |
+| `gte-reranker-modernbert-base` | 1.1 GB | 9 s |
+
+Longer inputs are cut at 1024 tokens, so sections stay under ~900 tokens (room for the question when reranking).
 
 ### GPU and memory limits in Compose
 
@@ -132,7 +151,7 @@ Evidence key:
 | Model server | Ollama | The default for local use; recommended in **80%** (67/84) of AI-search answers about local LLM tools | vLLM: the production default, but it needs the whole model in VRAM and is built for many concurrent users | 🟡 |
 | Answer LLM | `qwen3.5:9b` | Named the **best-supported pick for 8 GB GPUs**; full GPU offload reported up to **24k** context on 8 GB. Qwen is the most recommended open family for self-hosted RAG (Qwen3-8B: **4.8%** hallucination on Vectara's leaderboard) | `qwen3:8b` | 🟡 |
 | Embeddings | `bge-m3` | Called **the strongest general-purpose self-hostable embedding model of 2026**; **8,192**-token context | Qwen3-Embedding (most cited, but the 8B version is too big for the CPU) | 🟡 |
-| Reranker | `bge-reranker-v2-m3` | Called **"the right default for most teams in 2026"** and **"the best CPU-friendly default"**; MIT licence | Qwen3-Reranker (GPU only, not supported by TEI) | 🟡 |
+| Reranker | `bge-reranker-v2-m3`, replaced by `gte-reranker-modernbert-base` (§6, measured too slow on CPU) | Called **"the right default for most teams in 2026"** and **"the best CPU-friendly default"**; MIT licence | Qwen3-Reranker (GPU only, not supported by TEI) | 🟡 |
 | Embedding server | TEI | Hugging Face's official server for embeddings and rerankers | Loading models inside each Python container | 🔵 |
 | Citation check | HHEM-2.1-Open | The open model behind **Vectara's hallucination leaderboard**, the most cited RAG faithfulness benchmark. **110M** params, **< 600 MB** RAM, Apache 2.0 | AlignScore-large (**355M**), similar scores | 🔵 |
 | PDF parsing | Docling | **"Pick Docling first for RAG"**; the best general-purpose open-source parser. **0.877** vs Marker **0.861**; tables **83%** vs Unstructured **71%** | LlamaParse (cloud only) | 🟡 |
@@ -155,15 +174,15 @@ Evidence key:
 | If week-1 test shows… | Switch to |
 | --- | --- |
 | `qwen3.5:9b` doesn't fit fully on the GPU or is too slow | `qwen3:8b` |
-| `bge-reranker-v2-m3` takes > 5 s for 20 sections on CPU | `gte-reranker-modernbert-base` |
+| `bge-reranker-v2-m3` is too slow on CPU for the 25 s per-question target | `gte-reranker-modernbert-base` (**applied 2026-12-16**) |
 | `bge-m3` ingestion is too slow on CPU | `gte-modernbert-base` |
 | The Langfuse stack pushes real RAM use above ~14 GB | Arize Phoenix |
 
 ## 7. Week-1 checks
 
 - [ ] `qwen3.5:9b`: confirm it fits fully on the GPU (`ollama ps` shows 100% GPU) and measure hallucination and refusal rates on the eval set
-- [ ] Time `bge-reranker-v2-m3` on 20 real policy sections
-- [ ] Confirm the `gemma3:4b` tag and pin the TEI and Langfuse image versions
+- [ ] Time `gte-reranker-modernbert-base` on 20 real policy sections; if it takes too much of the 25 s, rerank fewer than 20
+- [ ] Confirm the `gemma3:4b` tag and pin the Langfuse image versions (TEI pinned to `cpu-1.9.4`)
 - [ ] Measure real memory with `docker stats` and tune the limits
 
 ## 8. Build order

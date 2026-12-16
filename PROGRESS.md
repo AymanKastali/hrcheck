@@ -16,7 +16,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 
 - [x] 1.1 `compose.yaml` with `postgres` (pgvector) and `redis`: health checks, named volumes, memory limits, no host ports (#3)
 - [x] 1.2 `ollama` service: GPU reservation, Ollama settings from STACK.md §4, `ollama-models` volume, pull `qwen3.5:9b` on first start (#4)
-- [ ] 1.3 `embed` and `rerank` TEI services with `hf-cache` volume and health checks
+- [x] 1.3 `embed` and `rerank` TEI services with `hf-cache` volume and health checks (#5)
 - [ ] 1.4 Settings module (pydantic-settings): service URLs, model names, limits read from env; `.env.example`
 - [ ] 1.5 SQLAlchemy 2.0 models for documents and chunks (pgvector column, full-text column, tag columns) + Alembic setup
 - [ ] 1.6 `migrate` service that runs `alembic upgrade head` once; other app services wait on it
@@ -26,7 +26,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 
 - [ ] 2.1 Document metadata model: policy name, version, effective date, country, employee group (Pydantic)
 - [ ] 2.2 Docling parsing of a text PDF / DOCX into its document tree, OCR off; fixture handbook in `tests/fixtures`
-- [ ] 2.3 Section splitter on the Docling tree: section path, page numbers, size limits; unit tests on the fixture
+- [ ] 2.3 Section splitter on the Docling tree: section path, page numbers, size limits (under ~900 tokens, see STACK.md TEI settings); unit tests on the fixture
 - [ ] 2.4 Guard against forbidden content (personnel files, salaries, individual records): reject at upload with a clear error
 - [ ] 2.5 Embedding client for the `embed` service, batched, with retries
 - [ ] 2.6 Chunk repository: save a document's chunks with embeddings and tags in one transaction; re-ingesting a version replaces it
@@ -91,6 +91,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 
 Newest first. One line per merged PR: date, task ID, what landed, PR.
 
+- 2026-12-16: 1.3 embed (bge-m3) and rerank (gte-reranker-modernbert-base, §6 fallback) TEI services, 1024-token batches, 2.5 GB limits (#5)
 - 2026-12-16: 1.2 ollama service on the GPU, STACK.md §4 settings, qwen3.5:9b pulled on first start (#4)
 - 2026-12-16: 1.1 compose.yaml with postgres and redis, health checks, limits, no host ports (#3)
 - 2026-12-16: 0.2 Pre-commit runs everything CI runs (#1)
