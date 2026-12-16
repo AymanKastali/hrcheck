@@ -3,14 +3,14 @@ services:
   postgres:
     image: pgvector/pgvector:1.0.0-pg18
     environment:
-      POSTGRES_USER: hrcheck
-      POSTGRES_DB: hrcheck
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     volumes:
       - pg-data:/var/lib/postgresql  # pg18 images keep data in a versioned subdirectory of this path
     healthcheck:
       # TCP, not the socket: the first-start init server listens on the socket only.
-      test: [CMD, pg_isready, -h, 127.0.0.1, -U, hrcheck, -d, hrcheck]
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, '${POSTGRES_USER}', -d, '${POSTGRES_DB}']
       interval: 5s
       timeout: 3s
       retries: 10
@@ -35,7 +35,7 @@ services:
   ollama:
     image: ollama/ollama:0.40.22
     environment:
-      ANSWER_MODEL: qwen3.5:9b  # read by the startup script and health check, ignored by Ollama
+      ANSWER_MODEL: ${ANSWER_MODEL:?set ANSWER_MODEL in .env}  # read by the startup script and health check, ignored by Ollama
       OLLAMA_MAX_LOADED_MODELS: 1
       OLLAMA_NUM_PARALLEL: 1
       OLLAMA_KEEP_ALIVE: 5m
