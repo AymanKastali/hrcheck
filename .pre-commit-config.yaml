@@ -40,3 +40,20 @@ repos:
         language: system
         types: [python]
         pass_filenames: false
+      - id: pytest
+        name: pytest
+        entry: uv run pytest
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: actionlint
+        name: actionlint
+        entry: uv run actionlint
+        language: system
+        files: ^\.github/workflows/
+      - id: docker-build
+        name: app image builds
+        entry: env DOCKER_CONTEXT=default docker build -q -t hrcheck:dev .
+        language: system
+        files: ^(Dockerfile|\.dockerignore|pyproject\.toml|uv\.lock|src/)
+        pass_filenames: false

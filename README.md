@@ -39,9 +39,8 @@ Requirements:
 ```bash
 make install   # dependencies + git hooks (prek)
 make format    # ruff format + autofix
-make lint      # every pre-commit hook on all files (same as CI)
+make lint      # every pre-commit hook on all files: lint, types, tests, workflows, image (same as CI)
 make test      # pytest
-make check     # lint + test
 make image     # build the shared app image
 ```
 
