@@ -16,7 +16,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 
 - [x] 1.1 `compose.yaml` with `postgres` (pgvector) and `redis`: health checks, named volumes, memory limits, no host ports (#3)
 - [x] 1.2 `ollama` service: GPU reservation, Ollama settings from STACK.md §4, `ollama-models` volume, pull `qwen3.5:9b` on first start (#4)
-- [ ] 1.3 `embed` and `rerank` TEI services with `hf-cache` volume and health checks
+- [x] 1.3 `embed` and `rerank` TEI services with `hf-cache` volume and health checks
 - [ ] 1.4 Settings module (pydantic-settings): service URLs, model names, limits read from env; `.env.example`
 - [ ] 1.5 SQLAlchemy 2.0 models for documents and chunks (pgvector column, full-text column, tag columns) + Alembic setup
 - [ ] 1.6 `migrate` service that runs `alembic upgrade head` once; other app services wait on it
@@ -91,6 +91,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 
 Newest first. One line per merged PR: date, task ID, what landed, PR.
 
+- 2026-12-16: 1.3 embed (bge-m3) and rerank (gte-reranker-modernbert-base, §6 fallback) TEI services, 1024-token batches to fit 2 GB
 - 2026-12-16: 1.2 ollama service on the GPU, STACK.md §4 settings, qwen3.5:9b pulled on first start (#4)
 - 2026-12-16: 1.1 compose.yaml with postgres and redis, health checks, limits, no host ports (#3)
 - 2026-12-16: 0.2 Pre-commit runs everything CI runs (#1)
