@@ -28,7 +28,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 - [x] 2.2 Docling parsing of a text PDF / DOCX into its document tree, OCR off; fixture handbook in `tests/fixtures`
 - [x] 2.3 Section splitter on the Docling tree: section path, page numbers, size limits (under ~900 tokens, see STACK.md TEI settings); unit tests on the fixture (#13)
 - [ ] 2.4 Guard against forbidden content (personnel files, salaries, individual records): reject at upload with a clear error
-- [ ] 2.5 Embedding client for the `embed` service, batched, with retries
+- [x] 2.5 Embedding client for the `embed` service, batched, with retries (#14)
 - [ ] 2.6 Chunk repository: save a document's chunks with embeddings and tags in one transaction; re-ingesting a version replaces it
 - [ ] 2.7 Celery app and `ingest_document` task wiring 2.2 → 2.6; `worker` service in Compose with `uploads` volume
 - [ ] 2.8 `make ingest FILE=...` (or CLI) to queue a document; end-to-end test on the fixture
@@ -91,6 +91,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 
 Newest first. One line per merged PR: date, task ID, what landed, PR.
 
+- 2026-12-16: 2.5 synchronous httpx `EmbeddingClient` for the `embed` service: batches of `EMBED_BATCH_SIZE`, bounded retries with backoff on timeouts, 429 and 5xx, 1024-dim vectors checked, no text in logs; batch size and timeout not yet measured on the real container (#14)
 - 2026-12-16: 2.3 section splitter on Docling's `HybridChunker`: heading path, page range, 800 bge-m3 tokens max, PDF heading depth from numbering, tables as Markdown rows; DOCX sections have no pages (2.6 must make the page columns nullable) (#13)
 - 2026-12-16: 2.2 Docling parsing of text PDF and DOCX (OCR off, CPU-only torch), rejects unreadable, partial, oversized or text-free files; made-up handbook fixtures (#12)
 - 2026-12-16: 1.6 one-shot `migrate` service (`alembic upgrade head` after a healthy `postgres`, no restart); the image now carries `pyproject.toml` and finds migrations as a package resource (#11)
