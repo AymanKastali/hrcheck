@@ -68,8 +68,8 @@ The LLM drafts; deterministic code decides what reaches the user.
 | Models | Model server | Ollama | `ollama` (`ollama/ollama:0.40.22`) | GPU | internal | 4 GB |
 | Models | Answer LLM | `qwen3.5:9b` (4-bit), 8k context | `ollama` | GPU (~7 GB) | — | shared |
 | Models | Eval grader | `gemma3:4b`, loaded only while evals run | `ollama` | GPU | — | shared |
-| Models | Embeddings | `BAAI/bge-m3` | `embed` (`text-embeddings-inference:cpu-1.9.4`) | CPU | internal | 2 GB |
-| Models | Reranker | `Alibaba-NLP/gte-reranker-modernbert-base`, reranks top 20 → keeps 6 | `rerank` (`text-embeddings-inference:cpu-1.9.4`) | CPU | internal | 2 GB |
+| Models | Embeddings | `BAAI/bge-m3` | `embed` (`text-embeddings-inference:cpu-1.9.4`) | CPU | internal | 2.5 GB |
+| Models | Reranker | `Alibaba-NLP/gte-reranker-modernbert-base`, reranks top 20 → keeps 6 | `rerank` (`text-embeddings-inference:cpu-1.9.4`) | CPU | internal | 2.5 GB |
 | Models | Citation check | Exact quote match + HHEM-2.1-Open (`vectara/hallucination_evaluation_model`) via `transformers` | `api` | CPU | — | in api |
 | Ingestion | PDF parsing | Docling, OCR off by default | `worker` | CPU | — | 4 GB |
 | Ingestion | Section splitting | Own code on Docling's document tree; each chunk tagged with policy, version, effective date, country, employee group and section path | `worker` | CPU | — | in worker |
@@ -95,7 +95,7 @@ The LLM drafts; deterministic code decides what reaches the user.
 | Docker | Volumes | `ollama-models`, `pg-data`, `hf-cache`, `clickhouse-data`, `minio-data`, `uploads` | — | — | — | — |
 | Tooling | Code quality | uv, ruff, ty, pytest | app image | — | — | — |
 
-**Budget:** about 7.5 of 8 GB VRAM (including ~0.4 GB used by the desktop). Memory limits total about 21.5 GB; expected real use is 10–12 GB of the ~20 GB free. Close heavy apps while ingesting.
+**Budget:** about 7.5 of 8 GB VRAM (including ~0.4 GB used by the desktop). Memory limits total about 22.5 GB; expected real use is 10–12 GB of the ~20 GB free. Close heavy apps while ingesting.
 
 ### Ollama settings
 

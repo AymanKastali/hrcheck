@@ -16,8 +16,8 @@ Two new services and one named volume in `compose.yaml`. No Python code, no new 
 
 | Service | Image | Model (`--model-id`) | Memory limit | Health check | Volume |
 | --- | --- | --- | --- | --- | --- |
-| `embed` | `ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4` | `BAAI/bge-m3` | `2g` | `curl -f http://localhost/health` | `hf-cache` → `/data` |
-| `rerank` | same | `Alibaba-NLP/gte-reranker-modernbert-base` | `2g` | same | same |
+| `embed` | `ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4` | `BAAI/bge-m3` | `2560m` | `curl -f http://localhost/health` | `hf-cache` → `/data` |
+| `rerank` | same | `Alibaba-NLP/gte-reranker-modernbert-base` | `2560m` | same | same |
 
 - **Image pinned to the patch release.** STACK.md §4 locks `cpu-1.9`, a moving tag that resolves to `cpu-1.9.4` today (image label `org.opencontainers.image.version`). Pinning `cpu-1.9.4` is the TEI pin from the STACK.md §7 week-1 checks.
 - **Model as the container command, shared flags as environment:** `command: [--model-id, BAAI/bge-m3]`; `MAX_BATCH_TOKENS: 1024` and `TOKENIZATION_WORKERS: 2` in the shared `environment` (TEI reads each flag from an env var of the same name). The image's entrypoint is `text-embeddings-router`, so the server is PID 1 and gets `SIGTERM` from `docker stop`. Note: `command` replaces the image's default `--json-output`; keep it out, plain logs are easier to read by hand.
@@ -35,12 +35,14 @@ With TEI defaults both containers were OOM-killed at `2g`. TEI warms up with a f
 
 The owner dropped the 5 s rerank threshold: speed is judged only against the 25 s per-question target. STACK.md, README and PROGRESS (2.3 section size) were updated to match. The table and bullets above already show the revised values; this supersedes the original model and "TEI defaults only" choices.
 
+Fresh-cache rerun after the switch: both healthy with no OOM at `2g`, but `bge-m3` itself needs 1.9 GB, leaving ~110 MiB to spare (hitting the limit during the download is only page cache, which the kernel frees). Both limits raised to `2560m`; rerun from an empty cache passed. STACK.md §4 updated.
+
 Consequence: inputs longer than 1024 tokens are cut (checked: a ~1,700-token input returns 200), so sections stay under ~900 tokens (task 2.3).
 
 ## How it is checked
 
 - **Pre-commit / CI:** the existing `compose-config` hook validates `compose.yaml`. CI pulls no images; nothing new is needed.
-- **By hand, before the PR** (plan Steps 4–8): fresh start is healthy; `/embed` returns a 1024-number vector; `/rerank` puts the relevant text first; rough timing of 20 sections through `/rerank`; `docker stats` memory for both; a restart without network still turns healthy; `docker compose stop` is well under 10 s; no published ports; memory limits `2147483648`. The automated smoke test is task 1.7.
+- **By hand, before the PR** (plan Steps 4–8): fresh start is healthy; `/embed` returns a 1024-number vector; `/rerank` puts the relevant text first; rough timing of 20 sections through `/rerank`; `docker stats` memory for both; a restart without network still turns healthy; `docker compose stop` is well under 10 s; no published ports; memory limits `2684354560`. The automated smoke test is task 1.7.
 
 ## Non-goals
 

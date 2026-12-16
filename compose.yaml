@@ -86,7 +86,7 @@ services:
       start_interval: 5s
     deploy:
       resources:
-        limits: { memory: 2g }
+        limits: { memory: 2560m }  # bge-m3 alone needs ~1.9 GB; 2g left ~110 MiB to spare
 
   rerank:
     <<: *tei

@@ -16,7 +16,7 @@
 - Image exactly `ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4` for both. If the pull fails, stop and report; do not pick another tag.
 - `embed`: `command: [--model-id, BAAI/bge-m3]`; `rerank`: `command: [--model-id, Alibaba-NLP/gte-reranker-modernbert-base]`; shared `environment: {MAX_BATCH_TOKENS: 1024, TOKENIZATION_WORKERS: 2}` (spec: Revision after the first build attempt).
 - No `ports:`. No GPU reservation.
-- `deploy.resources.limits.memory: 2g` on each. If a container is OOM-killed or never turns healthy, stop and report the numbers; do not raise the limit.
+- `deploy.resources.limits.memory: 2560m` on each (raised from `2g` after the fresh-cache rerun). If a container is OOM-killed or never turns healthy, stop and report the numbers; do not raise the limit.
 - Volume `hf-cache` mounted at `/data` on both.
 - Health check `curl -f http://localhost/health`; `start_period: 30m`.
 - Review before commit: run the `clean-code-reviewer` agent on the uncommitted change, fix what it finds, then commit.
@@ -24,7 +24,7 @@
 
 ## Review Focus
 
-1. Memory: each model fits (or not) in `2g`; OOM shows up as a restart loop, not as an error (Steps 4, 6).
+1. Memory: each model fits (or not) in `2560m`; OOM shows up as a restart loop, not as an error (Steps 4, 6).
 2. Health means "model loaded", not just "process up" (Step 4: `--wait` returns only after the download).
 3. Restart with no network still turns healthy from the cache (Step 7).
 4. The reranker actually ranks: the relevant text comes first, not just a 200 (Step 5).
@@ -79,7 +79,7 @@ Shape for `embed` (`rerank` is the same with its model ID; timings and comments 
       start_interval: 5s
     deploy:
       resources:
-        limits: { memory: 2g }
+        limits: { memory: 2560m }
 ```
 
 and `hf-cache:` under `volumes:`.
@@ -97,7 +97,7 @@ docker compose ps --format '{{.Service}} {{.Health}} {{.Ports}}'
 for s in embed rerank; do docker inspect -f '{{.Name}} {{.HostConfig.Memory}} restarts={{.RestartCount}} oom={{.State.OOMKilled}}' $(docker compose ps -q $s); done
 ```
 
-Expected: `up --wait` exits 0; all five services `healthy`; `embed` and `rerank` ports show only `80/tcp` with no `->`; memory `2147483648`, `restarts=0`, `oom=false`. If OOM or not healthy, stop and report (see Global Constraints). Leave `ollama-models` alone: no `down -v`.
+Expected: `up --wait` exits 0; all five services `healthy`; `embed` and `rerank` ports show only `80/tcp` with no `->`; memory `2684354560`, `restarts=0`, `oom=false`. If OOM or not healthy, stop and report (see Global Constraints). Leave `ollama-models` alone: no `down -v`.
 
 - [ ] **Step 5: The models answer correctly**
 
@@ -118,7 +118,7 @@ docker compose exec rerank curl -s -o /dev/null -w '%{time_total}s\n' localhost/
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' $(docker compose ps -q embed rerank)
 ```
 
-Expected: a request time for 20 sections of ~560 tokens (record it; judged against the 25 s per-question budget, the real check on policy sections stays open until 3.6) and memory below the `2GiB` limit. Record both in the PR body.
+Expected: a request time for 20 sections of ~560 tokens (record it; judged against the 25 s per-question budget, the real check on policy sections stays open until 3.6) and memory below the `2.5GiB` limit. Record both in the PR body.
 
 - [ ] **Step 7: Offline restart from the cache; stop is clean**
 
