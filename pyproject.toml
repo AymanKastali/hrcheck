@@ -13,7 +13,9 @@ dependencies = [
     "psycopg[binary]>=3.3.10",
     "pydantic-extra-types[pycountry]>=2.11.1",
     "pydantic-settings>=2.16.4",
+    "rich>=15.0.0",
     "sqlalchemy>=2.1.10",
+    "structlog>=26.1.0",
 ]
 
 [build-system]

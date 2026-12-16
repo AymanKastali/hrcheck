@@ -3,6 +3,7 @@
 from alembic import context
 from sqlalchemy import Connection, create_engine, pool
 
+from hrcheck.logging_setup import configure_logging
 from hrcheck.settings import Settings
 from hrcheck.storage.database import database_url
 from hrcheck.storage.models import Base
@@ -15,6 +16,7 @@ def run_migrations(connection: Connection) -> None:
 
 
 def run_migrations_on_configured_database() -> None:
+    configure_logging()
     engine = create_engine(database_url(Settings.settings_cached()), poolclass=pool.NullPool)
     with engine.connect() as connection:
         run_migrations(connection)
