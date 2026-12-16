@@ -1,0 +1,95 @@
+# Progress
+
+Tracks where hrcheck is against the [build order in STACK.md §8](STACK.md#8-build-order).
+
+**One task = one PR.** Name the task ID in the PR title (e.g. `2.3 Section splitter`), tick it when the PR is merged and add a line to the log.
+If a task turns out too big for one reviewable PR, split it here first.
+
+Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracked in [STACK.md §7](STACK.md#7-week-1-checks); run them as soon as step 1 is up.
+
+## 0. Scaffolding
+
+- [x] 0.1 Stack, tooling, CI and README (`2a7e4da`)
+- [x] 0.2 Pre-commit runs everything CI runs (#1)
+
+## 1. Docker Compose
+
+- [ ] 1.1 `compose.yaml` with `postgres` (pgvector) and `redis`: health checks, named volumes, memory limits, no host ports
+- [ ] 1.2 `ollama` service: GPU reservation, Ollama settings from STACK.md §4, `ollama-models` volume, pull `qwen3.5:9b` on first start
+- [ ] 1.3 `embed` and `rerank` TEI services with `hf-cache` volume and health checks
+- [ ] 1.4 Settings module (pydantic-settings): service URLs, model names, limits read from env; `.env.example`
+- [ ] 1.5 SQLAlchemy 2.0 models for documents and chunks (pgvector column, full-text column, tag columns) + Alembic setup
+- [ ] 1.6 `migrate` service that runs `alembic upgrade head` once; other app services wait on it
+- [ ] 1.7 `make up` / `make down` and a smoke test that every service reports healthy
+
+## 2. Ingestion
+
+- [ ] 2.1 Document metadata model: policy name, version, effective date, country, employee group (Pydantic)
+- [ ] 2.2 Docling parsing of a text PDF / DOCX into its document tree, OCR off; fixture handbook in `tests/fixtures`
+- [ ] 2.3 Section splitter on the Docling tree: section path, page numbers, size limits; unit tests on the fixture
+- [ ] 2.4 Guard against forbidden content (personnel files, salaries, individual records): reject at upload with a clear error
+- [ ] 2.5 Embedding client for the `embed` service, batched, with retries
+- [ ] 2.6 Chunk repository: save a document's chunks with embeddings and tags in one transaction; re-ingesting a version replaces it
+- [ ] 2.7 Celery app and `ingest_document` task wiring 2.2 → 2.6; `worker` service in Compose with `uploads` volume
+- [ ] 2.8 `make ingest FILE=...` (or CLI) to queue a document; end-to-end test on the fixture
+
+## 3. Hybrid search and reranking
+
+- [ ] 3.1 Vector search query (pgvector, top-k) filtered by country and employee group
+- [ ] 3.2 Keyword search query (Postgres full-text) with the same filters
+- [ ] 3.3 Reciprocal Rank Fusion of both result lists (pure function, unit-tested)
+- [ ] 3.4 Rerank client for the `rerank` service: top 20 → keep 6
+- [ ] 3.5 `PolicyRetriever(BaseRetriever)` combining 3.1–3.4, returning LangChain `Document`s with citation metadata
+- [ ] 3.6 Retrieval test on the fixture handbook: known questions return the right section in the top 6
+
+## 4. Grounding with refusals
+
+- [ ] 4.1 Pydantic answer schema: sentences, each with chunk ID and exact quote
+- [ ] 4.2 `ChatOllama` + `with_structured_output()` answer call with the grounding prompt
+- [ ] 4.3 Quote match: whitespace-normalized exact match against the cited chunk; drop failing sentences
+- [ ] 4.4 HHEM-2.1-Open support check (pinned revision) in `transformers`; drop unsupported sentences
+- [ ] 4.5 Keep / drop / refuse decision: refuse with "not covered in your HR policies" when nothing survives; append "for your specific case, contact HR"
+- [ ] 4.6 Missing user profile (country / employee group): ask instead of answering
+- [ ] 4.7 FastAPI `api` service: `POST /ask` returning cited sentences or a refusal; Compose service bound to `127.0.0.1:8000`
+
+## 5. Question set and evals
+
+- [ ] 5.1 First 50 HR questions with expected sections, including ones that must be refused (format: YAML or JSON in `evals/`)
+- [ ] 5.2 Citation-correctness and refusal metrics as pytest tests
+- [ ] 5.3 DeepEval with `gemma3:4b` as local grader; `evals` Compose service (on demand)
+- [ ] 5.4 Grow the set to ~150 questions
+- [ ] 5.5 Run evals in CI (or a documented manual gate if CI has no GPU) and record v1 targets: citations ≥ 90%, refusals ≥ 95%, ≤ 25 s
+
+## 6. LangGraph agent loop
+
+- [ ] 6.1 `search_policies` and `get_section` as LangChain `@tool`s
+- [ ] 6.2 LangGraph graph: retrieve → answer → ground, with `ToolNode`, capped at 4 LLM calls per question
+- [ ] 6.3 Cross-reference following: when a chunk points to another section, fetch it via `get_section`
+- [ ] 6.4 Switch `POST /ask` to the agent; evals must not regress
+
+## 7. Policy conflict check
+
+- [ ] 7.1 Find candidate pairs: chunks on the same topic from different documents
+- [ ] 7.2 LLM judge for contradiction, returning both quotes (structured output)
+- [ ] 7.3 Surface conflicts in answers, citing both sources
+- [ ] 7.4 Conflict test cases in the eval set (e.g. 20 vs 22 days of leave)
+
+## 8. Streamlit UI
+
+- [ ] 8.1 `ui` service: profile picker (country, employee group) and question box calling the API
+- [ ] 8.2 Render answers with per-sentence citations and the refusal state
+- [ ] 8.3 Jump-to-citation with `streamlit-pdf-viewer`: open the page and highlight the quote
+- [ ] 8.4 Upload page for HR to queue new documents
+
+## 9. Langfuse tracing
+
+- [ ] 9.1 `langfuse`, `langfuse-worker`, `clickhouse`, `minio` services; Langfuse DB in the shared Postgres, Redis shared
+- [ ] 9.2 Trace the agent run (LangChain callback): LLM calls, retrieval, grounding drops, latency
+- [ ] 9.3 Check real memory against the ~14 GB fallback threshold (STACK.md §6)
+
+## Log
+
+Newest first. One line per merged PR: date, task ID, what landed, PR.
+
+- 2026-12-16: 0.2 Pre-commit runs everything CI runs (#1)
+- 2026-12-16: 0.1 Scaffolded the repo: stack locked, tooling, CI, README
