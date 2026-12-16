@@ -1,16 +1,31 @@
-"""Service addresses and the answer model, read and validated from environment variables.
+"""Service addresses, the answer model and log output, read and validated from the environment.
 
 Each entry point (api, worker, migrate) calls `Settings.settings_cached()` first, so a missing
 or malformed variable stops it at startup instead of on the first request.
 """
 
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import Field, HttpUrl, RedisDsn, SecretStr, StringConstraints, field_validator
+from pydantic import (
+    BeforeValidator,
+    Field,
+    HttpUrl,
+    RedisDsn,
+    SecretStr,
+    StringConstraints,
+    field_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Not empty, no spaces at either end; rejected, not trimmed, since Compose passes values as written.
 type UnpaddedName = Annotated[str, StringConstraints(pattern=r"^\S(.*\S)?$")]
+
+# Accepted in any case (info, INFO), as deployment tools write both.
+type LogLevel = Annotated[
+    Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"], BeforeValidator(str.upper)
+]
+# json: one JSON object per line, for log collectors; console: colored text, for reading by hand.
+type LogFormat = Literal["json", "console"]
 
 
 class Settings(BaseSettings):
@@ -35,6 +50,9 @@ class Settings(BaseSettings):
 
     embed_url: HttpUrl = HttpUrl("http://embed")
     rerank_url: HttpUrl = HttpUrl("http://rerank")
+
+    log_level: LogLevel = "INFO"
+    log_format: LogFormat = "json"
 
     @field_validator("postgres_password")
     @classmethod
