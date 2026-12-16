@@ -19,13 +19,18 @@ if TYPE_CHECKING:
 
 POSTGRES_IMAGE = "pgvector/pgvector:1.0.0-pg18"  # same as compose.yaml
 PYPROJECT = Path(__file__).parents[2] / "pyproject.toml"
+# Pinned: testcontainers otherwise takes POSTGRES_USER and POSTGRES_DB from the shell environment.
+USERNAME = "test"
+DATABASE = "test"
 PASSWORD = "migrate-test-p@ss"
 MIGRATE_COMMAND = [sys.executable, "-m", "alembic", "upgrade", "head"]
 
 
 @pytest.fixture(scope="module")
 def postgres() -> Iterator[PostgresContainer]:
-    with PostgresContainer(POSTGRES_IMAGE, password=PASSWORD, driver="psycopg") as container:
+    with PostgresContainer(
+        POSTGRES_IMAGE, username=USERNAME, password=PASSWORD, dbname=DATABASE, driver="psycopg"
+    ) as container:
         yield container
 
 
@@ -44,8 +49,8 @@ def run_migrate(
         "POSTGRES_HOST": postgres_host,
         # Settings has no port (Compose always uses 5432); libpq reads PGPORT when the URL has none.
         "PGPORT": str(postgres_port),
-        "POSTGRES_USER": "test",  # testcontainers default user and database
-        "POSTGRES_DB": "test",
+        "POSTGRES_USER": USERNAME,
+        "POSTGRES_DB": DATABASE,
         "POSTGRES_PASSWORD": PASSWORD,
         "ANSWER_MODEL": "qwen3.5:9b",
     }
