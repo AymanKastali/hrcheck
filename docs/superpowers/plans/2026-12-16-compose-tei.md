@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** `docker compose up -d --wait` starts `embed` (`BAAI/bge-m3`) and `rerank` (`BAAI/bge-reranker-v2-m3`) on the CPU with TEI. Each reports `healthy` only once its model is loaded. Neither publishes a host port.
+**Goal:** `docker compose up -d --wait` starts `embed` (`BAAI/bge-m3`) and `rerank` (`Alibaba-NLP/gte-reranker-modernbert-base`) on the CPU with TEI. Each reports `healthy` only once its model is loaded. Neither publishes a host port.
 
 **Architecture:** Two services and one named volume (`hf-cache`) added to the existing `compose.yaml`. The TEI router is the image entrypoint (PID 1); the model is passed as the command. The health check hits `/health`, which only answers once the model is loaded. No Python code; the existing `compose-config` pre-commit hook validates the file.
 
@@ -14,7 +14,7 @@
 
 - Native Docker Engine only: run every `docker` command with `DOCKER_CONTEXT=default` (the Makefile exports it).
 - Image exactly `ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4` for both. If the pull fails, stop and report; do not pick another tag.
-- `embed`: `command: [--model-id, BAAI/bge-m3]`. `rerank`: `command: [--model-id, BAAI/bge-reranker-v2-m3]`. No other TEI flags.
+- `embed`: `command: [--model-id, BAAI/bge-m3]`; `rerank`: `command: [--model-id, Alibaba-NLP/gte-reranker-modernbert-base]`; shared `environment: {MAX_BATCH_TOKENS: 1024, TOKENIZATION_WORKERS: 2}` (spec: Revision after the first build attempt).
 - No `ports:`. No GPU reservation.
 - `deploy.resources.limits.memory: 2g` on each. If a container is OOM-killed or never turns healthy, stop and report the numbers; do not raise the limit.
 - Volume `hf-cache` mounted at `/data` on both.
@@ -36,6 +36,7 @@
 
 **Files:**
 - Modify: `compose.yaml` (two services after `ollama`, `hf-cache` under `volumes:`)
+- Modify: `STACK.md`, `README.md`, `PROGRESS.md` 2.3 (reranker switch and TEI settings, done during the revision)
 - Modify: `PROGRESS.md` (tick 1.3 and add a log line, in the PR)
 
 **Interfaces:**
@@ -63,6 +64,9 @@ Shape for `embed` (`rerank` is the same with its model ID; timings and comments 
   embed:
     image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4
     command: [--model-id, BAAI/bge-m3]
+    environment:
+      MAX_BATCH_TOKENS: 1024
+      TOKENIZATION_WORKERS: 2
     volumes:
       - hf-cache:/data
     healthcheck:
@@ -71,7 +75,7 @@ Shape for `embed` (`rerank` is the same with its model ID; timings and comments 
       interval: 10s
       timeout: 5s
       retries: 3
-      start_period: 30m  # covers a first ~2.3 GB download
+      start_period: 30m  # covers a first ~2.3 GB download (bge-m3)
       start_interval: 5s
     deploy:
       resources:
@@ -114,7 +118,7 @@ docker compose exec rerank curl -s -o /dev/null -w '%{time_total}s\n' localhost/
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' $(docker compose ps -q embed rerank)
 ```
 
-Expected: a request time for 20 sections of ~500 tokens (record it; STACK.md §6 fallback threshold is 5 s, but the real check on policy sections stays open until 2.3) and memory below the `2GiB` limit. Record both in the PR body.
+Expected: a request time for 20 sections of ~560 tokens (record it; judged against the 25 s per-question budget, the real check on policy sections stays open until 3.6) and memory below the `2GiB` limit. Record both in the PR body.
 
 - [ ] **Step 7: Offline restart from the cache; stop is clean**
 
@@ -147,4 +151,4 @@ git commit -m "Add embed and rerank TEI services (1.3)"
 
 - [ ] **Step 10: PR, then stop**
 
-Tick 1.3 in `PROGRESS.md`, add a log line, and tick nothing in STACK.md §7 (the TEI pin is half of one check). Commit, push, and open a PR titled `1.3 Compose: embed and rerank` with the Step 5–7 results (rerank order, timing, `docker stats`, offline restart). Wait for CI to pass, then report the PR link and status. **Do not merge.**
+Tick 1.3 in `PROGRESS.md` and add a log line. STACK.md §7 stays unticked (its TEI parts were reworded during the revision). Commit, push, and open a PR titled `1.3 Compose: embed and rerank` with the Step 5–7 results (rerank order, timing, `docker stats`, offline restart). Wait for CI to pass, then report the PR link and status. **Do not merge.**

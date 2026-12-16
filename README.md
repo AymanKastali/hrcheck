@@ -24,7 +24,7 @@ The LLM drafts; deterministic code decides what reaches the user.
 ## Stack
 
 Everything runs locally in Docker Compose, with no hosted LLM APIs:
-Ollama (`qwen3.5:9b`), `bge-m3` embeddings and `bge-reranker-v2-m3` via TEI, Docling for PDF parsing, Postgres + pgvector for hybrid search, Celery + Redis, LangGraph + LangChain, FastAPI, Streamlit, Langfuse and DeepEval.
+Ollama (`qwen3.5:9b`), `bge-m3` embeddings and `gte-reranker-modernbert-base` via TEI, Docling for PDF parsing, Postgres + pgvector for hybrid search, Celery + Redis, LangGraph + LangChain, FastAPI, Streamlit, Langfuse and DeepEval.
 
 [STACK.md](STACK.md) has every pick, the reasoning behind it, the hardware budget and the pre-agreed fallbacks.
 

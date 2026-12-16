@@ -4,7 +4,7 @@ Task 1.3 in [PROGRESS.md](../../../PROGRESS.md). Third slice of build step 1 ([S
 
 ## Why
 
-Ingestion (2.5) turns every chunk into a `bge-m3` vector, and search (3.4) reranks the top 20 hits with `bge-reranker-v2-m3`. Both models run on the CPU in Hugging Face's Text Embeddings Inference (TEI) server, one container per model, as STACK.md §4 locks. This task adds both to `compose.yaml` and makes sure each model is downloaded and loaded before anything depends on it.
+Ingestion (2.5) turns every chunk into a `bge-m3` vector, and search (3.4) reranks the top 20 hits with `gte-reranker-modernbert-base`. Both models run on the CPU in Hugging Face's Text Embeddings Inference (TEI) server, one container per model, as STACK.md §4 locks. This task adds both to `compose.yaml` and makes sure each model is downloaded and loaded before anything depends on it.
 
 ## Goal
 
@@ -17,20 +17,25 @@ Two new services and one named volume in `compose.yaml`. No Python code, no new 
 | Service | Image | Model (`--model-id`) | Memory limit | Health check | Volume |
 | --- | --- | --- | --- | --- | --- |
 | `embed` | `ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4` | `BAAI/bge-m3` | `2g` | `curl -f http://localhost/health` | `hf-cache` → `/data` |
-| `rerank` | same | `BAAI/bge-reranker-v2-m3` | `2g` | same | same |
+| `rerank` | same | `Alibaba-NLP/gte-reranker-modernbert-base` | `2g` | same | same |
 
-- **Image pinned to the patch release.** STACK.md §4 locks `cpu-1.9`, a moving tag that resolves to `cpu-1.9.4` today (image label `org.opencontainers.image.version`). Pinning `cpu-1.9.4` is the TEI half of the week-1 check "pin the TEI and Langfuse image versions" (STACK.md §7).
-- **Model as the container command:** `command: [--model-id, BAAI/bge-m3]`. The image's entrypoint is `text-embeddings-router`, so the server is PID 1 and gets `SIGTERM` from `docker stop`. Note: `command` replaces the image's default `--json-output`; keep it out, plain logs are easier to read by hand.
+- **Image pinned to the patch release.** STACK.md §4 locks `cpu-1.9`, a moving tag that resolves to `cpu-1.9.4` today (image label `org.opencontainers.image.version`). Pinning `cpu-1.9.4` is the TEI pin from the STACK.md §7 week-1 checks.
+- **Model as the container command, shared flags as environment:** `command: [--model-id, BAAI/bge-m3]`; `MAX_BATCH_TOKENS: 1024` and `TOKENIZATION_WORKERS: 2` in the shared `environment` (TEI reads each flag from an env var of the same name). The image's entrypoint is `text-embeddings-router`, so the server is PID 1 and gets `SIGTERM` from `docker stop`. Note: `command` replaces the image's default `--json-output`; keep it out, plain logs are easier to read by hand.
 - **Shared model cache:** both services mount `hf-cache` at `/data`, the image's `HUGGINGFACE_HUB_CACHE`. Task 4.4 (HHEM in `api`) will reuse it.
-- **Health = model loaded:** TEI only starts listening once the model is downloaded and loaded, so `curl -f http://localhost/health` failing means "not ready yet". `curl` ships in the image. `start_period: 30m` covers a first download of about 2.3 GB per model on a slow link. Later services use `depends_on: {embed: {condition: service_healthy}}`.
+- **Health = model loaded:** TEI only starts listening once the model is downloaded and loaded, so `curl -f http://localhost/health` failing means "not ready yet". `curl` ships in the image. `start_period: 30m` covers a first download of about 2.3 GB for `bge-m3` on a slow link. Later services use `depends_on: {embed: {condition: service_healthy}}`.
 - **No `ports:`.** Other services reach them at `http://embed` and `http://rerank` (port 80) on the Compose network.
-- Everything else stays at TEI's defaults (threads, batch sizes, truncation).
+- Everything else (threads, dtype, truncation) stays at TEI's defaults.
 
-## Known risk: memory
+## Revision after the first build attempt (2026-12-16)
 
-`bge-m3` and `bge-reranker-v2-m3` each have about 568M parameters. TEI on CPU runs them in float32: about 2.3 GB of weights each, above the `2g` limit STACK.md §4 sets. The safetensors weights are memory-mapped, so the kernel may be able to page them, but it may also OOM-kill the container or make it very slow.
+With TEI defaults both containers were OOM-killed at `2g`. TEI warms up with a full batch of `--max-batch-tokens` (default 16384), which needs ~14 GB of RAM. Measured on the laptop:
 
-The builder measures, does not guess: if either container is OOM-killed or does not turn healthy within the limit, stop and report the `docker stats` / `docker inspect` numbers. Raising the limits is the week-1 check "measure real memory and tune the limits" (STACK.md §7) and is the owner's call.
+- `bge-m3` with `--max-batch-tokens 1024 --tokenization-workers 2`: 1.9 GB. Kept.
+- `bge-reranker-v2-m3`, same flags: 2.8 GB and **50 s** to rerank 20 sections of ~560 tokens, twice the whole 25 s per-question budget. Replaced by its STACK.md §6 fallback `Alibaba-NLP/gte-reranker-modernbert-base`: 1.1 GB, 9 s, ranks correctly.
+
+The owner dropped the 5 s rerank threshold: speed is judged only against the 25 s per-question target. STACK.md, README and PROGRESS (2.3 section size) were updated to match. The table and bullets above already show the revised values; this supersedes the original model and "TEI defaults only" choices.
+
+Consequence: inputs longer than 1024 tokens are cut (checked: a ~1,700-token input returns 200), so sections stay under ~900 tokens (task 2.3).
 
 ## How it is checked
 
@@ -41,15 +46,14 @@ The builder measures, does not guess: if either container is OOM-killed or does 
 
 - Embedding and rerank clients (2.5, 3.4) and any `depends_on` wiring to these services.
 - Model names in `.env.example` and the settings module (1.4).
-- The real reranker timing on 20 policy sections (STACK.md §7). This task records a rough number on synthetic text only; the check stays open until real sections exist (2.3).
-- Switching to the §6 fallbacks (`gte-reranker-modernbert-base`, `gte-modernbert-base`).
+- The real reranker timing on 20 policy sections (STACK.md §7). This task records a rough number on synthetic text only; the check stays open until the retrieval test on real sections (3.6).
+- Switching `bge-m3` to its §6 fallback `gte-modernbert-base`.
 
 ## Anti-goals
 
 - Any port published to the host.
 - Any service, volume or image not in STACK.md §4. No GPU for TEI.
 - Raising the memory limits or picking another image tag on your own. Stop and report.
-- Tuning TEI flags (threads, batch sizes, `--dtype`) without a measured reason.
 
 ## Calls made in this spec (not decided by the owner)
 
