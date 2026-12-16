@@ -91,7 +91,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 
 Newest first. One line per merged PR: date, task ID, what landed, PR.
 
-- 2026-12-16: 1.6 one-shot `migrate` service (`alembic upgrade head` after a healthy `postgres`, no restart); the image now carries `pyproject.toml` and finds migrations as a package resource
+- 2026-12-16: 1.6 one-shot `migrate` service (`alembic upgrade head` after a healthy `postgres`, no restart); the image now carries `pyproject.toml` and finds migrations as a package resource (#11)
 - 2026-12-16: 1.5 `documents` and `chunks` SQLAlchemy models (pgvector HNSW cosine, generated `tsvector`), Alembic in `[tool.alembic]` with the first migration, testcontainers tests (#9)
 - 2026-12-16: 2.1 `DocumentMetadata` (policy name, version, effective date, ISO country, employee groups from a fixed `EmployeeGroup` list) (#8)
 - 2026-12-16: 1.4 pydantic-settings `Settings` (service URLs, answer model); Compose reads `POSTGRES_USER`, `POSTGRES_DB`, `ANSWER_MODEL` from `.env` (#6)
