@@ -15,7 +15,7 @@ def run_migrations(connection: Connection) -> None:
 
 
 def run_migrations_on_configured_database() -> None:
-    engine = create_engine(database_url(Settings()), poolclass=pool.NullPool)
+    engine = create_engine(database_url(Settings.settings_cached()), poolclass=pool.NullPool)
     with engine.connect() as connection:
         run_migrations(connection)
 
