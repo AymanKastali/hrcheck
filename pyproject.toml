@@ -9,6 +9,7 @@ authors = [
 requires-python = ">=3.14"
 dependencies = [
     "alembic>=1.20.1",
+    "docling>=2.159.0",
     "pgvector>=0.5.1",
     "psycopg[binary]>=3.3.10",
     "pydantic-extra-types[pycountry]>=2.11.1",
@@ -16,6 +17,8 @@ dependencies = [
     "rich>=15.0.0",
     "sqlalchemy>=2.1.10",
     "structlog>=26.1.0",
+    "torch>=2.15.0",
+    "torchvision>=0.29.2",
 ]
 
 [build-system]
@@ -28,6 +31,8 @@ dev = [
     "import-linter>=2.17",
     "prek>=0.6.1",
     "pytest>=9.2.0",
+    "python-docx>=1.2.0",
+    "reportlab>=5.1.3",
     "ruff>=0.17.7",
     "testcontainers[postgres]>=4.15.0",
     "ty>=1.4.0",
@@ -78,3 +83,14 @@ layers = [
 # so the image (installed package, no src/) finds the migrations too.
 [tool.alembic]
 script_location = "hrcheck.storage:migrations"
+
+# Docling runs on the CPU (worker); PyPI's Linux torch build adds gigabytes of unused CUDA libraries.
+# uv applies sources to direct dependencies only, hence torch and torchvision in `dependencies`.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }

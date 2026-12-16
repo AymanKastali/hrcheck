@@ -25,7 +25,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 ## 2. Ingestion
 
 - [x] 2.1 Document metadata model: policy name, version, effective date, country, employee group (Pydantic) (#8)
-- [ ] 2.2 Docling parsing of a text PDF / DOCX into its document tree, OCR off; fixture handbook in `tests/fixtures`
+- [x] 2.2 Docling parsing of a text PDF / DOCX into its document tree, OCR off; fixture handbook in `tests/fixtures`
 - [ ] 2.3 Section splitter on the Docling tree: section path, page numbers, size limits (under ~900 tokens, see STACK.md TEI settings); unit tests on the fixture
 - [ ] 2.4 Guard against forbidden content (personnel files, salaries, individual records): reject at upload with a clear error
 - [ ] 2.5 Embedding client for the `embed` service, batched, with retries
@@ -91,6 +91,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 
 Newest first. One line per merged PR: date, task ID, what landed, PR.
 
+- 2026-12-16: 2.2 Docling parsing of text PDF and DOCX (OCR off, CPU-only torch), rejects unreadable, partial, oversized or text-free files; made-up handbook fixtures (#12)
 - 2026-12-16: 1.6 one-shot `migrate` service (`alembic upgrade head` after a healthy `postgres`, no restart); the image now carries `pyproject.toml` and finds migrations as a package resource (#11)
 - 2026-12-16: 1.5 `documents` and `chunks` SQLAlchemy models (pgvector HNSW cosine, generated `tsvector`), Alembic in `[tool.alembic]` with the first migration, testcontainers tests (#9)
 - 2026-12-16: 2.1 `DocumentMetadata` (policy name, version, effective date, ISO country, employee groups from a fixed `EmployeeGroup` list) (#8)

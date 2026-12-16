@@ -19,4 +19,10 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked --all-groups
+      # Docling's layout and table models (~0.5 GB), downloaded by the parsing tests on a cold cache.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/huggingface
+          key: hf-models-${{ hashFiles('uv.lock') }}
+          restore-keys: hf-models-
       - run: make lint  # every hook in .pre-commit-config.yaml: lint, types, tests, workflows, image build
