@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.14"
 dependencies = [
+    "pydantic-extra-types[pycountry]>=2.11.1",
     "pydantic-settings>=2.16.4",
 ]
 
@@ -31,6 +32,10 @@ line-length = 100
 [tool.ruff.lint]
 select = ["ALL"]
 ignore = ["D", "COM812", "ISC001", "CPY"]
+
+[tool.ruff.lint.flake8-type-checking]
+# Pydantic reads field annotations at runtime, so their imports cannot move under TYPE_CHECKING.
+runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "INP001"]

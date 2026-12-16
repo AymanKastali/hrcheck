@@ -24,7 +24,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 
 ## 2. Ingestion
 
-- [ ] 2.1 Document metadata model: policy name, version, effective date, country, employee group (Pydantic)
+- [x] 2.1 Document metadata model: policy name, version, effective date, country, employee group (Pydantic) (#8)
 - [ ] 2.2 Docling parsing of a text PDF / DOCX into its document tree, OCR off; fixture handbook in `tests/fixtures`
 - [ ] 2.3 Section splitter on the Docling tree: section path, page numbers, size limits (under ~900 tokens, see STACK.md TEI settings); unit tests on the fixture
 - [ ] 2.4 Guard against forbidden content (personnel files, salaries, individual records): reject at upload with a clear error
@@ -91,6 +91,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 
 Newest first. One line per merged PR: date, task ID, what landed, PR.
 
+- 2026-12-16: 2.1 `DocumentMetadata` (policy name, version, effective date, ISO country, employee groups from a fixed `EmployeeGroup` list) (#8)
 - 2026-12-16: 1.4 pydantic-settings `Settings` (service URLs, answer model); Compose reads `POSTGRES_USER`, `POSTGRES_DB`, `ANSWER_MODEL` from `.env` (#6)
 - 2026-12-16: 1.3 embed (bge-m3) and rerank (gte-reranker-modernbert-base, §6 fallback) TEI services, 1024-token batches, 2.5 GB limits (#5)
 - 2026-12-16: 1.2 ollama service on the GPU, STACK.md §4 settings, qwen3.5:9b pulled on first start (#4)
