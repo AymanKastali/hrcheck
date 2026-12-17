@@ -75,15 +75,6 @@ REJECTION_PREFIX = "looks like a record about individual employees"
 TRAILING_PARENTHETICAL = re.compile(r"\s*\([^)]*\)\s*$")
 PUNCTUATION_AND_UNDERSCORES = re.compile(r"[\W_]+")
 PLACEHOLDER_ONLY = re.compile(r"[_.\-\s]*")
-# Longest labels first, so "employee name" is read as one label and not as "name". A label counts
-# only at the start of the text or after whitespace, followed by an optional unit and a colon.
-_LABEL_ALTERNATIVES = "|".join(
-    r"\W+".join(map(re.escape, label.split()))
-    for label in sorted(RECORD_LABELS, key=len, reverse=True)
-)
-RECORD_LABEL_PATTERN = re.compile(
-    rf"(?:^|(?<=\s))(?P<label>{_LABEL_ALTERNATIVES})\W*(?:\([^)]*\)\s*)?:", re.IGNORECASE
-)
 
 logger = structlog.get_logger(__name__)
 
@@ -194,6 +185,22 @@ def _personal_data_term_of(header_rows: list[list[TableCell]], column: int) -> s
     )
 
 
+def _record_label_pattern() -> re.Pattern[str]:
+    """Matches a record label followed by an optional unit and a colon ("Net pay (EUR):").
+
+    Longest labels come first, so "employee name" is read as one label and not as "name". A label
+    counts only at the start of the text or after whitespace.
+    """
+    longest_first = sorted(RECORD_LABELS, key=len, reverse=True)
+    alternatives = "|".join(r"\W+".join(map(re.escape, label.split())) for label in longest_first)
+    return re.compile(
+        rf"(?:^|(?<=\s))(?P<label>{alternatives})\W*(?:\([^)]*\)\s*)?:", re.IGNORECASE
+    )
+
+
+RECORD_LABEL_PATTERN = _record_label_pattern()
+
+
 def _filled_record_labels(document: DoclingDocument) -> list[str]:
     """The distinct record labels that have a value, in reading order."""
     filled_labels: dict[str, None] = {}
@@ -212,14 +219,13 @@ def _filled_record_labels(document: DoclingDocument) -> list[str]:
 
 def _labelled_values_of_text(text: str) -> Iterator[tuple[str, str]]:
     """The (label, value) pairs of a text that starts with a label; none otherwise."""
-    text = text.strip()
-    labels = list(RECORD_LABEL_PATTERN.finditer(text))
-    starts_with_label = bool(labels) and labels[0].start() == 0
-    if not starts_with_label:
+    stripped = text.strip()
+    labels = list(RECORD_LABEL_PATTERN.finditer(stripped))
+    if not labels or labels[0].start() != 0:
         return
-    value_ends = [label.start() for label in labels[1:]] + [len(text)]
+    value_ends = [label.start() for label in labels[1:]] + [len(stripped)]
     for label, value_end in zip(labels, value_ends, strict=True):
-        yield _normalised(label["label"]), text[label.end() : value_end]
+        yield _normalised(label["label"]), stripped[label.end() : value_end]
 
 
 def _labelled_values_of_table(table: TableItem) -> Iterator[tuple[str, str]]:
@@ -231,9 +237,10 @@ def _labelled_values_of_table(table: TableItem) -> Iterator[tuple[str, str]]:
     rows = grid[_header_row_count(grid) :] if len(grid) > 1 else grid
     for row in rows:
         for position, cell in enumerate(row):
-            if _normalised(cell.text) not in RECORD_LABELS:
+            label = _normalised(cell.text)
+            if label not in RECORD_LABELS:
                 continue
             # A cell spanning several columns appears once per column; skip its repeats.
             value_cell = next((other for other in row[position + 1 :] if other is not cell), None)
             if value_cell is not None:
-                yield _normalised(cell.text), value_cell.text
+                yield label, value_cell.text

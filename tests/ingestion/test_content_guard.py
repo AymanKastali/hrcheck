@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -12,10 +13,21 @@ from docling_core.types.doc import (
 from structlog.testing import capture_logs
 
 from hrcheck.ingestion.content_guard import ForbiddenContentError, reject_forbidden_content
+from hrcheck.ingestion.parsing import parse_document
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+FIXTURES = Path(__file__).parent.parent / "fixtures"
+FIXTURE_NAMES_AND_AMOUNTS = (
+    "Jane Doe",
+    "John Roe",
+    "4471",
+    "4,200.00",
+    "3,412.00",
+    "1990-04-02",
+    "DE89",
+)
 PEOPLE_TABLE_HEADER = ("Employee No.", "Base salary")
 PEOPLE_TABLE_ROW = ("4471", "3,412.00")
 PEOPLE_TABLE_PAGE = 3
@@ -198,24 +210,27 @@ def test_one_filled_label_passes() -> None:
 def test_two_filled_labels_are_rejected() -> None:
     document = a_document_with_texts("Employee name: Jane Doe", "Net pay: 3,412.00")
 
-    assert rejection_message(document) == (
-        "looks like a filled-in employee record (employee name, net pay)"
+    assert (
+        rejection_message(document)
+        == "looks like a filled-in employee record (employee name, net pay)"
     )
 
 
 def test_two_labels_in_one_text_item_are_rejected() -> None:
     document = a_document_with_texts("Employee name: Jane Doe Employee ID: 4471")
 
-    assert rejection_message(document) == (
-        "looks like a filled-in employee record (employee name, employee id)"
+    assert (
+        rejection_message(document)
+        == "looks like a filled-in employee record (employee name, employee id)"
     )
 
 
 def test_single_row_label_value_table_is_rejected() -> None:
     document = a_table_with_marked_header(("Employee name", "Jane Doe", "Net pay", "3,412.00"))
 
-    assert rejection_message(document) == (
-        "looks like a filled-in employee record (employee name, net pay)"
+    assert (
+        rejection_message(document)
+        == "looks like a filled-in employee record (employee name, net pay)"
     )
 
 
@@ -257,8 +272,9 @@ def test_contacts_table_header_is_not_read_as_labels() -> None:
 def test_label_spelling_variants_match() -> None:
     document = a_document_with_texts("EMPLOYEE NO.: 4471", "Net pay (EUR): 3,412.00")
 
-    assert rejection_message(document) == (
-        "looks like a filled-in employee record (employee no, net pay)"
+    assert (
+        rejection_message(document)
+        == "looks like a filled-in employee record (employee no, net pay)"
     )
 
 
@@ -281,3 +297,73 @@ def test_record_rejection_is_logged_without_document_text() -> None:
     assert events == [
         {"event": "document rejected", "log_level": "warning", "rule": "filled_in_record"}
     ]
+
+
+def test_spanning_label_is_not_its_own_value() -> None:
+    cells = [
+        a_cell("Net pay", 0, 0, 1, is_header=False),
+        a_cell("", 0, 2, 2, is_header=False),
+    ]
+    spanning_label = a_document_with_table(cells, rows=1, columns=3, page=None)
+
+    reject_forbidden_content(with_texts_added(spanning_label, "Employee name: Jane Doe"))
+
+
+def test_value_after_a_spanning_label_is_read() -> None:
+    cells = [
+        a_cell("Net pay", 0, 0, 1, is_header=False),
+        a_cell("3,412.00", 0, 2, 2, is_header=False),
+    ]
+    spanning_label = a_document_with_table(cells, rows=1, columns=3, page=None)
+    document = with_texts_added(spanning_label, "Employee name: Jane Doe")
+
+    assert (
+        rejection_message(document)
+        == "looks like a filled-in employee record (net pay, employee name)"
+    )
+
+
+@pytest.fixture(scope="module")
+def parsed_fixtures() -> dict[str, DoclingDocument]:
+    names = [
+        "payroll.pdf",
+        "payslip.docx",
+        "handbook.pdf",
+        "handbook.docx",
+        "salary_band_policy.pdf",
+    ]
+    return {name: parse_document(FIXTURES / name) for name in names}
+
+
+def test_payroll_table_is_rejected_with_its_page(
+    parsed_fixtures: dict[str, DoclingDocument],
+) -> None:
+    assert rejection_message(parsed_fixtures["payroll.pdf"]) == (
+        "looks like a record about individual employees: "
+        "a table on page 2 lists people with salary, pay"
+    )
+
+
+def test_filled_in_payslip_is_rejected_with_its_labels(
+    parsed_fixtures: dict[str, DoclingDocument],
+) -> None:
+    assert rejection_message(parsed_fixtures["payslip.docx"]) == (
+        "looks like a filled-in employee record "
+        "(employee name, employee id, gross pay, net pay, date of birth, iban)"
+    )
+
+
+@pytest.mark.parametrize("fixture", ["handbook.pdf", "handbook.docx", "salary_band_policy.pdf"])
+def test_policy_documents_pass(fixture: str, parsed_fixtures: dict[str, DoclingDocument]) -> None:
+    reject_forbidden_content(parsed_fixtures[fixture])
+
+
+@pytest.mark.parametrize("fixture", ["payroll.pdf", "payslip.docx"])
+def test_rejection_never_shows_names_or_amounts(
+    fixture: str, parsed_fixtures: dict[str, DoclingDocument]
+) -> None:
+    with capture_logs() as events:
+        message = rejection_message(parsed_fixtures[fixture])
+
+    shown = f"{message} {events}"
+    assert not [text for text in FIXTURE_NAMES_AND_AMOUNTS if text in shown]
