@@ -7,7 +7,8 @@
       "Bash(make test)",
       "Bash(make test-e2e)",
       "Bash(uv run pytest:*)",
-      "Bash(uv run ruff:*)",
+      "Bash(uv run ruff format:*)",
+      "Bash(uv run ruff check:*)",
       "Bash(uv run ty check:*)",
       "Bash(uv run lint-imports)",
       "Bash(docker compose ps:*)",
@@ -16,7 +17,7 @@
       "Bash(gh pr checks:*)"
     ],
     "deny": [
-      "Read(./.env)",
+      "Read(**/.env)",
       "Bash(gh pr merge:*)",
       "mcp__plugin_github_github__merge_pull_request"
     ]
@@ -28,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=$(jq -r '.tool_input.file_path // empty'); case \"$f\" in *.py) uv run ruff format --quiet \"$f\"; uv run ruff check --fix --quiet \"$f\" >/dev/null ;; esac; exit 0"
+            "command": "f=$(jq -r '.tool_input.file_path // empty'); case \"$f\" in -*) ;; *.py) uv run ruff format --quiet -- \"$f\"; uv run ruff check --fix --quiet -- \"$f\" >/dev/null ;; esac; exit 0"
           }
         ]
       }
