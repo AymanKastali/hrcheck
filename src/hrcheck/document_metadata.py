@@ -8,7 +8,14 @@ from datetime import date
 from enum import StrEnum
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationError,
+    field_validator,
+)
 from pydantic_extra_types.country import CountryAlpha2
 
 type PolicyName = Annotated[
@@ -51,3 +58,15 @@ class DocumentMetadata(BaseModel):
             message = "`everyone` cannot be combined with other groups"
             raise ValueError(message)
         return groups
+
+
+def invalid_metadata_message(error: ValidationError) -> str:
+    """Name the fields that failed, never their values: pydantic's own message repeats them."""
+    failures = error.errors(include_input=False, include_url=False)
+    fields = ", ".join(_field_location(failure["loc"]) for failure in failures)
+    return f"invalid metadata: {fields}"
+
+
+def _field_location(location: tuple[int | str, ...]) -> str:
+    # An empty location means the payload as a whole, such as a string instead of an object.
+    return ".".join(str(part) for part in location) or "(whole payload)"

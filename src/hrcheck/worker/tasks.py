@@ -18,7 +18,7 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from hrcheck.document_metadata import DocumentMetadata
+from hrcheck.document_metadata import DocumentMetadata, invalid_metadata_message
 from hrcheck.embedding import EmbeddingClient, EmbeddingUnavailableError, Vector
 from hrcheck.ingestion.content_guard import reject_forbidden_content
 from hrcheck.ingestion.parsing import parse_document
@@ -148,16 +148,7 @@ def _validated_metadata(metadata: object) -> DocumentMetadata:
     try:
         return DocumentMetadata.model_validate(metadata)
     except ValidationError as error:
-        # Field locations only: pydantic's message repeats the invalid values.
-        failures = error.errors(include_input=False, include_url=False)
-        fields = ", ".join(_field_location(failure["loc"]) for failure in failures)
-        message = f"invalid metadata: {fields}"
-        raise ValueError(message) from None
-
-
-def _field_location(location: tuple[int | str, ...]) -> str:
-    # An empty location means the payload as a whole, such as a string instead of an object.
-    return ".".join(str(part) for part in location) or "(whole payload)"
+        raise ValueError(invalid_metadata_message(error)) from None
 
 
 def _embed(sections: Sequence[Section]) -> list[Vector]:
