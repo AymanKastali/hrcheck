@@ -42,3 +42,25 @@ def test_no_service_publishes_a_host_port(services: dict[str, dict]) -> None:
 def test_splitter_counts_tokens_with_the_embedding_model(services: dict[str, dict]) -> None:
     # Section sizes are only right if they are counted the way the embed service reads them.
     assert services["embed"]["command"] == ["--model-id", TOKENIZER_MODEL]
+
+
+def test_worker_starts_after_migrate_and_keeps_uploads(services: dict[str, dict]) -> None:
+    worker = services["worker"]
+
+    assert worker["image"] == "hrcheck:dev"
+    assert worker["command"] == [
+        "celery",
+        "-A",
+        "hrcheck.worker.celery_app",
+        "worker",
+        "--concurrency=1",
+    ]
+    assert worker["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
+    assert worker["depends_on"]["redis"]["condition"] == "service_healthy"
+    assert worker["depends_on"]["embed"]["condition"] == "service_healthy"
+    mounts = {(volume["source"], volume["target"]) for volume in worker["volumes"]}
+    assert mounts == {("uploads", "/uploads"), ("worker-models", "/home/app/.cache/huggingface")}
+    assert "ports" not in worker
+    assert worker["restart"] == "unless-stopped"
+    four_gigabytes = str(4 * 1024**3)  # Compose renders the 4g limit in bytes
+    assert worker["deploy"]["resources"]["limits"]["memory"] == four_gigabytes

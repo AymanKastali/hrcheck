@@ -41,6 +41,30 @@ services:
       resources:
         limits: { memory: 256m }
 
+  # Runs ingestion jobs queued on Redis: parse, split, embed and store one uploaded policy file.
+  worker:
+    image: hrcheck:dev  # built by `migrate`
+    # One job at a time: Docling plus the bge-m3 tokenizer fill most of the 4 GB limit.
+    command: [celery, -A, hrcheck.worker.celery_app, worker, --concurrency=1]
+    environment:
+      <<: *postgres-credentials
+      ANSWER_MODEL: ${ANSWER_MODEL:?set ANSWER_MODEL in .env}  # unused here, but Settings requires it
+      LOG_LEVEL: ${LOG_LEVEL:-}  # empty means the Settings default
+      LOG_FORMAT: ${LOG_FORMAT:-}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      embed: { condition: service_healthy }
+    volumes:
+      - uploads:/uploads
+      # Docling's models and the tokenizer, kept across restarts. Not TEI's hf-cache: that one is
+      # root-owned and laid out differently.
+      - worker-models:/home/app/.cache/huggingface
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { memory: 4g }
+
   redis:
     image: redis:8.6
     # Error when full instead of being OOM-killed at the container limit (default policy: noeviction).
@@ -118,3 +142,5 @@ volumes:
   pg-data:
   ollama-models:
   hf-cache:
+  uploads:
+  worker-models:
