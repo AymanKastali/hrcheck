@@ -1,6 +1,6 @@
 """Settings with a temporary uploads directory, and an embed client that needs no network."""
 
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, ClassVar, Self
 
 import pytest
 from settings_environment import set_minimal_settings_environment
@@ -23,12 +23,13 @@ def uploads_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Pat
 
 
 class FakeEmbeddingClient:
-    """Answers every text with the same vector and remembers what it was asked to embed."""
+    """Answers every text with the same vector and remembers what it was asked to embed.
 
-    embedded_texts: list[str]
+    The task builds its own client, so the texts are kept on the class, where a test can read
+    them; the `fake_embedding` fixture empties them for each test.
+    """
 
-    def __init__(self) -> None:
-        self.embedded_texts = []
+    embedded_texts: ClassVar[list[str]] = []
 
     @classmethod
     def from_settings(cls, settings: Settings) -> Self:  # noqa: ARG003 - same signature as the real one
@@ -47,5 +48,6 @@ class FakeEmbeddingClient:
 
 @pytest.fixture
 def fake_embedding(monkeypatch: pytest.MonkeyPatch) -> type[FakeEmbeddingClient]:
+    monkeypatch.setattr(FakeEmbeddingClient, "embedded_texts", [])
     monkeypatch.setattr("hrcheck.worker.tasks.EmbeddingClient", FakeEmbeddingClient)
     return FakeEmbeddingClient
