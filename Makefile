@@ -1,7 +1,13 @@
 # Stack rule: native Docker Engine, never Docker Desktop.
 export DOCKER_CONTEXT := default
 
-.PHONY: install format lint test image
+.PHONY: install format lint test image up down
+
+up:  ## Build, start every service and wait until all are healthy (fails if one is not; first run pulls ~9 GB of models)
+	docker compose up --build --detach --wait
+
+down:  ## Stop and remove the containers; volumes (database, models, uploads) are kept
+	docker compose down
 
 install:  ## Install all dependencies and the git hooks
 	uv sync --all-groups

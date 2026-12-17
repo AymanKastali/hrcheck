@@ -42,6 +42,8 @@ make format    # ruff format + autofix
 make lint      # every pre-commit hook on all files: lint, types, tests, workflows, image (same as CI)
 make test      # pytest
 make image     # build the shared app image
+make up        # start every service, wait until all are healthy (first run pulls ~9 GB of models)
+make down      # stop every service; volumes (database, models, uploads) are kept
 ```
 
 ## Project layout

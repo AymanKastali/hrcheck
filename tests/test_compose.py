@@ -64,3 +64,11 @@ def test_worker_starts_after_migrate_and_keeps_uploads(services: dict[str, dict]
     assert worker["restart"] == "unless-stopped"
     four_gigabytes = str(4 * 1024**3)  # Compose renders the 4g limit in bytes
     assert worker["deploy"]["resources"]["limits"]["memory"] == four_gigabytes
+
+
+def test_every_long_running_service_reports_its_health(services: dict[str, dict]) -> None:
+    # `make up` waits on these: a service without a health check counts as up the moment it starts.
+    one_shot = {name for name, service in services.items() if service.get("restart") == "no"}
+    unchecked = [name for name in services.keys() - one_shot if "healthcheck" not in services[name]]
+    assert one_shot == {"migrate"}
+    assert unchecked == []
