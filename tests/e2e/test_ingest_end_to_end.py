@@ -11,6 +11,7 @@ import subprocess
 import time
 import uuid
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -38,19 +39,19 @@ class QueuedHandbook:
     policy_name: str
     upload_id: str
     task_id: str
-    end_line: str | None = None
-    has_waited: bool = False
 
-    def wait_for_job_end(self) -> str | None:
-        if not self.has_waited:
-            self.end_line = _wait_for_job_end_line(self.task_id)
-            self.has_waited = True
-        return self.end_line
+    @cached_property
+    def job_end_line(self) -> str | None:
+        """The worker's last line for this job; waits for it on first use, None on timeout."""
+        return _wait_for_job_end_line(self.task_id)
 
 
 @pytest.fixture(scope="module", autouse=True)
 def running_stack() -> None:
-    running = _compose("ps", "--status", "running", "--services").stdout.split()
+    try:
+        running = _compose("ps", "--status", "running", "--services").stdout.split()
+    except subprocess.CalledProcessError as error:
+        pytest.fail(f"docker compose failed ({error.stderr.strip()}): start Docker, then make up")
     missing = REQUIRED_SERVICES - set(running)
     if missing:
         pytest.fail(f"stack not up ({', '.join(sorted(missing))} not running): run make up first")
@@ -66,15 +67,16 @@ def queued_handbook(tmp_path: Path) -> Iterator[QueuedHandbook]:
     queued = _make_ingest(policy_name, metadata_file)
     yield queued
 
-    if queued.wait_for_job_end() is None:
+    if queued.job_end_line is None:
         still_running = f"job {queued.task_id} still running"
         pytest.fail(f"{still_running}; delete policy {policy_name!r} by hand once it ends")
-    _run_sql("DELETE FROM documents WHERE policy_name = :'policy'", policy_name)
+    # The file first: a failing DELETE must not leave the upload behind too.
     _compose("exec", "-T", "worker", "rm", "-f", f"/uploads/{queued.upload_id}")
+    _run_sql("DELETE FROM documents WHERE policy_name = :'policy'", policy_name)
 
 
 def test_fixture_handbook_is_ingested_end_to_end(queued_handbook: QueuedHandbook) -> None:
-    end_line = queued_handbook.wait_for_job_end()
+    end_line = queued_handbook.job_end_line
 
     assert end_line is not None, "the job did not end in time"
     assert "ingest finished" in end_line, end_line
@@ -115,7 +117,12 @@ def _make_ingest(policy_name: str, metadata_file: Path) -> QueuedHandbook:
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    ids_line = next(line for line in result.stdout.splitlines() if line.startswith("upload_id="))
+    ids_lines = [line for line in result.stdout.splitlines() if line.startswith("upload_id=")]
+    if not ids_lines:
+        # Queued, but untraceable: say what to clean up rather than fail silently.
+        no_ids = f"make ingest printed no IDs; delete policy {policy_name!r} by hand"
+        pytest.fail(f"{no_ids}:\n{result.stdout}")
+    ids_line = ids_lines[0]
     ids = dict(field.split("=", 1) for field in ids_line.split())
     return QueuedHandbook(policy_name, ids["upload_id"], ids["task_id"])
 
