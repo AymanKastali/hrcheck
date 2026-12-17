@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 import structlog
 from celery.exceptions import SoftTimeLimitExceeded
+from pydantic import ValidationError
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
@@ -85,7 +86,6 @@ def _logging_rejections_and_timeouts() -> Generator[None]:
     # Retryable and unexpected errors pass untouched: to the retry, or to Celery's failure log.
     try:
         yield
-    # ValueError includes pydantic's ValidationError, so bad metadata is a rejection too.
     except (ValueError, FileNotFoundError) as rejection:
         logger.warning("ingest rejected", error=type(rejection).__name__, reason=str(rejection))
         raise
@@ -103,14 +103,14 @@ def _upload_path(upload_id: str, uploads_dir: Path) -> Path:
 
 
 def _ingest(upload_path: Path, metadata: dict[str, object]) -> int:
-    started_at = time.monotonic()
     _require_uploaded_file(upload_path)
-    document_metadata = DocumentMetadata.model_validate(metadata)
+    document_metadata = _validated_metadata(metadata)
     policy_logger = logger.bind(
         policy_name=document_metadata.policy_name, version=document_metadata.version
     )
     policy_logger.info("ingest started")
 
+    started_at = time.monotonic()
     document = parse_document(upload_path)
     sections = split_into_sections(document)
     embeddings = _embed(sections)
@@ -131,6 +131,22 @@ def _require_uploaded_file(upload_path: Path) -> None:
         # Neither the path nor the ID: the log line already carries the ID.
         message = "no uploaded file for this upload id"
         raise FileNotFoundError(message)
+
+
+def _validated_metadata(metadata: object) -> DocumentMetadata:
+    try:
+        return DocumentMetadata.model_validate(metadata)
+    except ValidationError as error:
+        # Field locations only: pydantic's message repeats the invalid values.
+        failures = error.errors(include_input=False, include_url=False)
+        fields = ", ".join(_field_location(failure["loc"]) for failure in failures)
+        message = f"invalid metadata: {fields}"
+        raise ValueError(message) from None
+
+
+def _field_location(location: tuple[int | str, ...]) -> str:
+    # An empty location means the payload as a whole, such as a string instead of an object.
+    return ".".join(str(part) for part in location) or "(whole payload)"
 
 
 def _embed(sections: Sequence[Section]) -> list[list[float]]:

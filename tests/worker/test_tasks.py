@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING
 import pytest
 import structlog
 from celery.exceptions import SoftTimeLimitExceeded
-from pydantic import ValidationError
 from sqlalchemy.exc import OperationalError
 from structlog.testing import capture_logs
 
@@ -180,8 +179,25 @@ def test_invalid_metadata_fails_before_parsing(pipeline: FakePipeline, metadata:
     result = run_job(metadata=metadata)
 
     assert result.failed()
-    assert isinstance(result.result, ValidationError)
+    assert isinstance(result.result, ValueError)
     assert pipeline.steps == []
+
+
+@pytest.mark.usefixtures("pipeline")
+def test_invalid_metadata_values_stay_out_of_the_error_and_logs(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    secret_value = "SECRET-NAME"
+    # Not a country code, so pydantic's own message would quote it.
+    metadata = LEAVE_METADATA | {"country": secret_value}
+
+    with captured_events() as events:
+        result = run_job(metadata=metadata)
+
+    assert str(result.result) == "invalid metadata: country"
+    assert secret_value not in str(events)
+    assert secret_value not in caplog.text
 
 
 def test_missing_upload_fails_without_retry(pipeline: FakePipeline, uploads_dir: Path) -> None:
@@ -269,6 +285,20 @@ def test_rejection_is_logged_with_its_reason(pipeline: FakePipeline) -> None:
     assert rejected["upload_id"] == UPLOAD_ID
     assert rejected["error"] == "DocumentParsingError"
     assert rejected["reason"] == "no text found"
+
+
+def test_missing_upload_is_logged_with_its_upload_id(
+    pipeline: FakePipeline, uploads_dir: Path
+) -> None:
+    (uploads_dir / UPLOAD_ID).unlink()
+
+    with captured_events() as events:
+        run_job()
+
+    [rejected] = events_named(events, "ingest rejected")
+    assert rejected["upload_id"] == UPLOAD_ID
+    assert rejected["error"] == "FileNotFoundError"
+    assert pipeline.steps == []
 
 
 @pytest.mark.usefixtures("pipeline")
