@@ -36,7 +36,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 
 ## 3. Hybrid search and reranking
 
-- [ ] 3.1 Vector search query (pgvector, top-k)
+- [x] 3.1 Vector search query (pgvector, top-k)
 - [ ] 3.2 Keyword search query (Postgres full-text)
 - [ ] 3.3 Reciprocal Rank Fusion of both result lists (pure function, unit-tested)
 - [ ] 3.4 Rerank client for the `rerank` service: top 20 → keep 6
@@ -74,6 +74,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 
 Newest first. One line per merged PR: date, task ID, what landed, PR.
 
+- 2026-12-17: 3.1 `search_by_vector(session, query_embedding, *, limit)` in `storage/chunk_search.py` returns up to `limit` `ChunkMatch`es (chunk ID, policy name, section path, pages, text) across all documents, nearest first by cosine distance (the HNSW index's operator); read-only, uses the caller's session
 - 2026-12-17: 2.9 scope cut to a simple demo: documents carry only `policy_name` (migration keeps the latest-ingested version of each policy), re-ingesting a name replaces it; content guard, its fixtures and `pydantic-extra-types` removed; HHEM, DeepEval, the conflict check, cross-references, jump-to-citation, profile filters and the 150-question set dropped from the plan
 - 2026-12-17: 2.8 `make ingest FILE=... METADATA=...` checks both files on the host, then a one-off `worker` container validates the metadata JSON, stores the file under a `uuid4().hex` upload ID (atomic rename), queues `ingest_document` and prints `upload_id=… task_id=…`; any failure, Ctrl+C included, leaves nothing in `uploads`; Redis down fails in ~6 s. `make test-e2e` (`e2e` marker, skipped by CI) ingests the fixture handbook on the live stack and cleans up only after the job's final log line (~17 s warm). Not yet checked: first-run e2e time on empty model volumes; a paused Redis can still hang the command (#22)
 - 2026-12-17: 1.7 `make up` (`docker compose up --build --detach --wait`, fails unless every service is healthy and `migrate` exits 0) and `make down` (keeps volumes); `worker` health check pings its own node over Redis; a compose test requires a health check on every long-running service. Not yet checked by hand: worker unhealthy when Redis stops, volumes kept after `make down` (#19)
