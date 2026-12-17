@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from hrcheck.document_metadata import DocumentMetadata
 from hrcheck.embedding import EmbeddingClient, EmbeddingUnavailableError, Vector
+from hrcheck.ingestion.content_guard import reject_forbidden_content
 from hrcheck.ingestion.parsing import parse_document
 from hrcheck.ingestion.splitting import split_into_sections
 from hrcheck.settings import Settings
@@ -120,6 +121,8 @@ def _ingest(upload_path: Path, metadata: object) -> int:
 
     started_at = time.monotonic()
     document = parse_document(upload_path)
+    # Before splitting, so a record about people is never embedded or stored.
+    reject_forbidden_content(document)
     sections = split_into_sections(document)
     embeddings = _embed(sections)
     with Session(database_engine()) as session:

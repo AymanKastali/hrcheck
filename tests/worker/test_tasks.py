@@ -11,6 +11,7 @@ from structlog.testing import capture_logs
 
 from hrcheck.document_metadata import DocumentMetadata, EmployeeGroup
 from hrcheck.embedding import EmbeddingError, EmbeddingUnavailableError
+from hrcheck.ingestion.content_guard import ForbiddenContentError
 from hrcheck.ingestion.parsing import DocumentParsingError
 from hrcheck.ingestion.splitting import Section
 
@@ -96,6 +97,10 @@ def pipeline(
         pipeline.parsed_path = path
         return PARSED_DOCUMENT
 
+    def guard(document: object) -> None:
+        assert document is PARSED_DOCUMENT
+        pipeline.run_step("guard")
+
     def split(document: object) -> list[Section]:
         assert document is PARSED_DOCUMENT
         pipeline.run_step("split")
@@ -120,6 +125,7 @@ def pipeline(
         return STORED_DOCUMENT_ID
 
     monkeypatch.setattr("hrcheck.worker.tasks.parse_document", parse)
+    monkeypatch.setattr("hrcheck.worker.tasks.reject_forbidden_content", guard)
     monkeypatch.setattr("hrcheck.worker.tasks.split_into_sections", split)
     monkeypatch.setattr(fake_embedding, "embed", embed)
     monkeypatch.setattr("hrcheck.worker.tasks.save_document", save)
@@ -147,7 +153,7 @@ def test_steps_run_in_order_and_return_the_document_id(
 
     assert result.successful()
     assert result.result == STORED_DOCUMENT_ID
-    assert pipeline.steps == ["parse", "split", "embed", "save"]
+    assert pipeline.steps == ["parse", "guard", "split", "embed", "save"]
     assert pipeline.parsed_path == uploads_dir / UPLOAD_ID
     assert pipeline.saved_metadata == DocumentMetadata.model_validate(LEAVE_METADATA)
     assert len(pipeline.saved_embeddings) == len(pipeline.saved_sections)
@@ -367,3 +373,18 @@ def test_engine_hides_sql_parameters_and_pings_pooled_connections(
     assert engine_options["hide_parameters"] is True
     # A connection that died while the worker sat idle must not cost a retry.
     assert engine_options["pool_pre_ping"] is True
+
+
+def test_forbidden_content_fails_before_splitting_without_retry(pipeline: FakePipeline) -> None:
+    rejection = ForbiddenContentError("looks like a filled-in employee record (name, net pay)")
+    pipeline.failures["guard"] = always(rejection)
+
+    with captured_events() as events:
+        result = run_job()
+
+    assert result.failed()
+    assert result.result is rejection
+    assert pipeline.attempts == 1
+    assert pipeline.steps == ["parse", "guard"]
+    [rejected] = events_named(events, "ingest rejected")
+    assert rejected["error"] == "ForbiddenContentError"
