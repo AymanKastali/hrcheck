@@ -29,19 +29,20 @@ So the rules look for **a person identifier together with personal data**, never
 
 ## Rules
 
-Both rules work on the parsed Docling tree, the same input the splitter takes. The tree is not changed. Matching ignores case and surrounding spaces and punctuation.
+Both rules work on the parsed Docling tree, the same input the splitter takes, including page headers and footers (a payslip often puts the employee's name there). The tree is not changed. Matching ignores case and surrounding spaces and punctuation.
 
 Text is normalised before matching: lower case, a trailing parenthetical dropped ("Net pay (EUR)" becomes "net pay"), punctuation turned into spaces, and runs of spaces collapsed.
 
 1. **People table.** A table is rejected when its header row has a *person column* and a *personal-data column*, **and** at least one body row has a non-blank value under both.
-   - **Person column:** the normalised header **equals** one of these: name, full name, employee, employee name, employee id, employee no, employee number, staff id, staff number, personnel number. Exact match, so "Employee group" and "Grade name" are not person columns.
+   - **Person column:** the normalised header **equals** one of these: name, full name, first name, last name, surname, forename, employee name, employee id, employee no, employee number, employee code, staff id, staff name, staff number, personnel number, payroll number. Exact match, so "Employee group" and "Grade name" are not person columns. A bare "Employee" is **not** a person column: contribution tables ("Pay element | Employee | Employer") use it as a payer, not a person.
    - **Personal-data column:** the normalised header **contains as a whole word** one of these: salary, pay, gross, net, wage, bonus, compensation, rating, performance, disciplinary, birth, national id, social security, iban, bank account. So "Base salary", "Net pay (EUR)" and "Annual bonus %" all match.
    - **Header row:** the cells Docling marks as column headers, or the first row when none are marked. The DOCX backend marks the first row; PDF tables often have no marks (see `splitting.py`).
-   - **Blank:** a value made only of underscores, dots, dashes or spaces. Requiring a filled body row lets a blank table-style form pass ("Employee name | Date | Hours | Pay" with empty rows).
+   - **Blank:** a value made only of underscores, dots (including the ellipsis `…` of Word's dotted leaders), dashes (including en and em dashes) or spaces. Requiring a filled body row lets a blank table-style form pass ("Employee name | Date | Hours | Pay" with empty rows).
 2. **Filled-in record.** The document has **two or more different** record labels, each followed by a non-blank value.
-   - **Labels**, matched when the normalised text before a `:` **equals** one of them: name, full name, employee name, employee id, employee no, employee number, staff number, date of birth, national id, social security number, iban, bank account, gross pay, net pay, base salary, salary. "Please state your salary:" does not match.
-   - **In text:** a text item is read only when it **starts** with a label. One item can hold several labels ("Employee name: Jane Doe Employee ID: 4471"). After the first label, each further `<label>:` that follows a space opens another field, and each value runs up to the next label or the end of the item. "Please state your salary: 3,000" does not start with a label, so it counts for nothing.
-   - **In tables:** a cell whose normalised text equals a label (with or without a trailing `:`) takes the cell to its right as its value. This covers label | value | label | value payslip layouts. **The header row of a table with more than one row is skipped** (the same header row rule 1 uses). In a column-style table such as "Employee name | Date | Hours | Pay" or "Name | Role", that row holds column titles, not label | value pairs, and reading it would count "Date" as a name.
+   - **Labels**, matched when the normalised text before a `:` **equals** one of them: name, full name, surname, employee name, employee id, employee no, employee number, staff number, payroll number, date of birth, national id, social security number, iban, bank account, gross pay, net pay, base salary, salary. "Please state your salary:" does not match.
+   - **Filled:** a value counts only when it is not blank, is not itself a label, and either contains a digit or is at most four words. Names, amounts and IDs are short; a definition such as "Gross pay: your pay before deductions." is a sentence, so "how to read your payslip" sections pass.
+   - **In text:** a text item is read only when it **starts** with a label. One item can hold several labels ("Employee name: Jane Doe Employee ID: 4471"). After the first label, each further `<label>:` that follows a space opens another field. A value runs up to the next field opener of **any** kind (a word or words followed by `:`, such as "Signature:"), or the end of the item, so "Name: ________ Signature: ________" has a blank name. "Please state your salary: 3,000" does not start with a label, so it counts for nothing.
+   - **In tables:** a cell whose normalised text equals a label (with or without a trailing `:`) takes the cell to its right as its value. A cell that holds a whole field ("Employee name: Jane Doe") is read like a text item. This covers label | value | label | value payslip layouts. **The header row of a table with more than one row is skipped** (the same header row rule 1 uses). In a column-style table such as "Employee name | Date | Hours | Pay" or "Name | Role", that row holds column titles, not label | value pairs, and reading it would count "Date" as a name.
    - **Two labels are required**, so a single "Salary: see section 5" in a policy does not reject it.
 
 The term lists are module constants, grouped by rule, so adding a term is a one-line change with a test.
@@ -76,11 +77,14 @@ In the `ingest_document` task (2.7), right after `parse_document` and before `sp
 
 - Spotting individual names in running text (named-entity recognition), or checking with an LLM. The owner chose deterministic rules.
 - Languages other than English.
+- Performance reviews and other records whose only personal fields are free text ("Manager:", "Overall rating:"). They are caught only when they also carry two record labels such as a name and an employee ID. Adding "manager" or "rating" as labels would reject policy text that explains the review process.
 - Scanned documents. OCR is off, and parsing already rejects them.
 - An HR override to push a rejected file through. The promise is "never indexed".
 - Wiring into an upload endpoint (4.7 / 8.4).
 
 ## Decisions (not made by the owner)
+
+- **After the branch review** (made by the coordinator, to be checked by the owner): bare "Employee" removed from person columns; more name and payroll-number headers added; dotted-leader and en/em-dash placeholders count as blank; a value ends at any next field opener; a label is never another label's value; a filled value needs a digit or at most four words; cells holding whole fields and page headers and footers are read; performance reviews without record labels are a non-goal.
 
 - **Rules on the parsed text, called inside ingestion** (owner's decision).
 - **Reject the whole file rather than skip the flagged parts** (owner's decision). The rules are partial, so what they miss in the same file would still be indexed. Jump-to-citation (8.3) shows the original file, so skipped parts would still reach employees. And HR would wrongly believe the whole document is searchable. Skip-and-warn would need a redacted copy of the file and is a later task, if ever.
