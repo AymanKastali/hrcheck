@@ -2,9 +2,9 @@
 at search time.
 
 Texts go out in batches. Transient failures (connection errors, timeouts, an overloaded or
-restarting server) are retried a bounded number of times; everything else becomes an
-`EmbeddingError` at once. Logs and error messages never carry text: a chunk can quote a policy
-and a question can describe a person.
+restarting server) are retried a bounded number of times, then become an
+`EmbeddingUnavailableError`; everything else becomes an `EmbeddingError` at once. Logs and error
+messages never carry text: a chunk can quote a policy and a question can describe a person.
 """
 
 import itertools
@@ -47,6 +47,13 @@ logger = structlog.get_logger(__name__)
 
 class EmbeddingError(RuntimeError):
     """The embed service failed or answered something unusable; the message says how."""
+
+
+class EmbeddingUnavailableError(EmbeddingError):
+    """The embed service kept failing in ways that pass on their own (timeouts, 429, 5xx).
+
+    Trying again later may work.
+    """
 
 
 class EmbeddingClient:
@@ -131,7 +138,7 @@ class EmbeddingClient:
             return self._request_vectors(batch)
         except _TransientError as failure:
             message = f"embed service still failing after {self._max_attempts} attempts: {failure}"
-            raise EmbeddingError(message) from failure
+            raise EmbeddingUnavailableError(message) from failure
 
     def _request_vectors(self, batch: Sequence[str]) -> list[Vector]:
         try:
