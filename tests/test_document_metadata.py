@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 from pydantic import ValidationError
 
-from hrcheck.document_metadata import DocumentMetadata, EmployeeGroup
+from hrcheck.document_metadata import DocumentMetadata, EmployeeGroup, invalid_metadata_message
 
 
 def valid_input() -> dict[str, object]:
@@ -110,3 +110,20 @@ def test_metadata_is_read_only() -> None:
 
     with pytest.raises(ValidationError):
         metadata.version = "v4"  # ty: ignore[invalid-assignment]
+
+
+def test_invalid_metadata_message_names_fields_but_not_values() -> None:
+    secret_value = "SECRET-NAME"
+    metadata = valid_input() | {"country": secret_value, "version": ""}
+
+    with pytest.raises(ValidationError) as raised:
+        DocumentMetadata.model_validate(metadata)
+
+    assert invalid_metadata_message(raised.value) == "invalid metadata: version, country"
+
+
+def test_invalid_metadata_message_names_the_whole_payload_when_it_is_not_an_object() -> None:
+    with pytest.raises(ValidationError) as raised:
+        DocumentMetadata.model_validate_json("not json")
+
+    assert invalid_metadata_message(raised.value) == "invalid metadata: (whole payload)"
