@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 import pytest
 from docling_core.types.doc import (
     BoundingBox,
+    ContentLayer,
     DocItemLabel,
     DoclingDocument,
     ProvenanceItem,
@@ -62,13 +63,15 @@ def a_document_with_table(
 
 
 def a_table(*rows: tuple[str, ...], page: int | None = None) -> DoclingDocument:
-    """One table whose cells carry no header marking, as Docling reads a DOCX or a plain grid."""
+    """One table whose cells carry no header marking, as Docling reads many PDF tables."""
     return _a_table_document(rows, marked_header_rows=0, page=page)
 
 
-def a_table_with_marked_header(*rows: tuple[str, ...], page: int | None = None) -> DoclingDocument:
-    """One table whose first row cells are marked as column headers."""
-    return _a_table_document(rows, marked_header_rows=1, page=page)
+def a_table_with_marked_header(
+    *rows: tuple[str, ...], header_rows: int = 1, page: int | None = None
+) -> DoclingDocument:
+    """One table whose first `header_rows` rows have their cells marked as column headers."""
+    return _a_table_document(rows, marked_header_rows=header_rows, page=page)
 
 
 def _a_table_document(
@@ -121,6 +124,48 @@ def test_data_column_alone_passes() -> None:
 )
 def test_policy_tables_pass(header: tuple[str, str]) -> None:
     reject_forbidden_content(a_table(header, ("Managers", "Time off in lieu")))
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        (("Pay element", "Employee", "Employer"), ("Pension", "5%", "3%")),
+        (("Social security", "Employee", "Employer"), ("Rate", "7.65%", "7.65%")),
+    ],
+)
+def test_contribution_tables_naming_employee_as_payer_pass(
+    rows: tuple[tuple[str, ...], ...],
+) -> None:
+    reject_forbidden_content(a_table(*rows))
+
+
+def test_table_listing_first_and_last_names_with_pay_is_rejected() -> None:
+    document = a_table(
+        ("First name", "Last name", "Department", "Gross pay"),
+        ("Jane", "Doe", "Finance", "4,200.00"),
+    )
+
+    assert rejection_message(document) == (
+        "looks like a record about individual employees: a table lists people with pay"
+    )
+
+
+def test_table_listing_surnames_with_salary_is_rejected() -> None:
+    document = a_table(("Surname", "Salary"), ("Doe", "3,000"))
+
+    assert rejection_message(document) == (
+        "looks like a record about individual employees: a table lists people with salary"
+    )
+
+
+def test_every_marked_header_row_is_read_as_header() -> None:
+    document = a_table_with_marked_header(
+        ("Staff", "Monthly"), ("Employee name", "Net pay"), ("Jane Doe", "3,412.00"), header_rows=2
+    )
+
+    assert rejection_message(document) == (
+        "looks like a record about individual employees: a table lists people with pay"
+    )
 
 
 @pytest.mark.parametrize("build_table", [a_table, a_table_with_marked_header])
@@ -179,8 +224,6 @@ def test_rejection_is_logged_without_document_text() -> None:
     assert events == [
         {"event": "document rejected", "log_level": "warning", "rule": "people_table", "page": 3}
     ]
-    assert "Jane Doe" not in str(events)
-    assert "3,412.00" not in str(events)
 
 
 def test_passing_document_logs_nothing() -> None:
@@ -320,6 +363,100 @@ def test_value_after_a_spanning_label_is_read() -> None:
     assert (
         rejection_message(document)
         == "looks like a filled-in employee record (net pay, employee name)"
+    )
+
+
+DOTTED_LEADER = "\u2026" * 4
+EN_DASHES = "\u2013" * 3
+EM_DASHES = "\u2014" * 3
+
+
+@pytest.mark.parametrize("placeholder", [DOTTED_LEADER, EN_DASHES, EM_DASHES])
+def test_dotted_leader_and_dash_placeholders_are_blank(placeholder: str) -> None:
+    reject_forbidden_content(
+        a_document_with_texts(f"Employee name: {placeholder}", f"Employee ID: {placeholder}")
+    )
+
+
+def test_value_ends_at_the_next_field_of_any_kind() -> None:
+    form = a_document_with_texts(
+        "Name: ________ Signature: ________", "Employee ID: ________ Department: ________"
+    )
+
+    reject_forbidden_content(form)
+
+
+def test_value_ends_before_a_field_named_by_several_words() -> None:
+    form = a_document_with_texts("Name: ________ Date of signature: ________", "Net pay: 3,412.00")
+
+    reject_forbidden_content(form)
+
+
+def test_name_before_an_unknown_field_is_still_a_value() -> None:
+    document = a_document_with_texts("Name: Jane Doe Signature: ________", "Net pay: 3,412.00")
+
+    assert rejection_message(document) == "looks like a filled-in employee record (name, net pay)"
+
+
+def test_label_next_to_a_label_is_not_a_value() -> None:
+    reject_forbidden_content(a_table(("Employee name", "Employee ID", "Net pay")))
+
+
+def test_payslip_explanations_pass() -> None:
+    reject_forbidden_content(
+        a_document_with_texts(
+            "Gross pay: your pay before deductions.",
+            "Net pay: the amount paid into your account.",
+        )
+    )
+
+
+def test_short_value_without_a_digit_is_filled() -> None:
+    # four words, the most a value without a digit may have
+    document = a_document_with_texts("Name: Maria de la Cruz", "Employee ID: 4471")
+
+    assert (
+        rejection_message(document) == "looks like a filled-in employee record (name, employee id)"
+    )
+
+
+def test_long_value_with_a_digit_is_filled() -> None:
+    document = a_document_with_texts("Name: Jane Doe", "Bank account: DE89 3704 0044 0532 0130 00")
+
+    assert (
+        rejection_message(document) == "looks like a filled-in employee record (name, bank account)"
+    )
+
+
+def test_table_cells_holding_whole_fields_are_rejected() -> None:
+    document = a_table(("Employee name: Jane Doe", "Net pay: 3,412.00"))
+
+    assert (
+        rejection_message(document)
+        == "looks like a filled-in employee record (employee name, net pay)"
+    )
+
+
+def test_fields_in_the_page_header_are_read() -> None:
+    document = DoclingDocument(name="payslip")
+    document.add_text(
+        label=DocItemLabel.PAGE_HEADER,
+        text="Employee name: Jane Doe Employee ID: 4471",
+        content_layer=ContentLayer.FURNITURE,
+    )
+    with_texts_added(document, "Net pay: 3,412.00")
+
+    assert rejection_message(document) == (
+        "looks like a filled-in employee record (employee name, employee id, net pay)"
+    )
+
+
+def test_surname_and_payroll_number_are_labels() -> None:
+    document = a_document_with_texts("Surname: Doe", "Payroll number: 4471")
+
+    assert (
+        rejection_message(document)
+        == "looks like a filled-in employee record (surname, payroll number)"
     )
 
 
