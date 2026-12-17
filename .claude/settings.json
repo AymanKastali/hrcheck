@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(make format)",
+      "Bash(make lint)",
+      "Bash(make test)",
+      "Bash(make test-e2e)",
+      "Bash(uv run pytest:*)",
+      "Bash(uv run ruff:*)",
+      "Bash(uv run ty check:*)",
+      "Bash(uv run lint-imports)",
+      "Bash(docker compose ps:*)",
+      "Bash(docker compose logs:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr checks:*)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Bash(gh pr merge:*)",
+      "mcp__plugin_github_github__merge_pull_request"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r '.tool_input.file_path // empty'); case \"$f\" in *.py) uv run ruff format --quiet \"$f\"; uv run ruff check --fix --quiet \"$f\" >/dev/null ;; esac; exit 0"
+          }
+        ]
+      }
+    ]
+  },
+  "enabledPlugins": {
+    "clean-code@clean-code": true
+  },
+  "extraKnownMarketplaces": {
+    "clean-code": {
+      "source": {
+        "source": "github",
+        "repo": "AymanKastali/clean-code"
+      }
+    }
+  }
+}
