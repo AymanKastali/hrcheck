@@ -13,7 +13,11 @@ from hrcheck.document_metadata import DocumentMetadata, EmployeeGroup
 from hrcheck.embedding import EmbeddingError, EmbeddingUnavailableError
 from hrcheck.ingestion.parsing import DocumentParsingError
 from hrcheck.ingestion.splitting import Section
-from hrcheck.worker.tasks import MAX_RETRIES, database_engine, ingest_document
+
+# The module, not the task: pytest reads module globals while collecting, and reading the lazy
+# task configures the app before the fixtures have set the environment.
+from hrcheck.worker import tasks
+from hrcheck.worker.tasks import MAX_RETRIES, database_engine
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -124,7 +128,7 @@ def pipeline(
 
 def run_job(upload_id: str = UPLOAD_ID, metadata: object = LEAVE_METADATA) -> EagerResult:
     # No broker: apply runs the job here, and its retries at once.
-    return ingest_document.apply(args=(upload_id, metadata))
+    return tasks.ingest_document.apply(args=(upload_id, metadata))
 
 
 def captured_events() -> AbstractContextManager[list[EventDict]]:
@@ -335,15 +339,15 @@ def test_success_logs_metadata_but_no_section_text(caplog: pytest.LogCaptureFixt
 
 
 def test_task_options_match_the_retry_and_delivery_policy() -> None:
-    assert ingest_document.name == "hrcheck.ingest_document"
-    assert ingest_document.autoretry_for == (EmbeddingUnavailableError, OperationalError)
-    assert ingest_document.max_retries == MAX_RETRIES
-    assert ingest_document.retry_backoff == ONE_MINUTE
-    assert ingest_document.retry_jitter is True
-    assert ingest_document.soft_time_limit == TWENTY_FIVE_MINUTES
-    assert ingest_document.time_limit == THIRTY_MINUTES
-    assert ingest_document.acks_late is True
-    assert ingest_document.ignore_result is True
+    assert tasks.ingest_document.name == "hrcheck.ingest_document"
+    assert tasks.ingest_document.autoretry_for == (EmbeddingUnavailableError, OperationalError)
+    assert tasks.ingest_document.max_retries == MAX_RETRIES
+    assert tasks.ingest_document.retry_backoff == ONE_MINUTE
+    assert tasks.ingest_document.retry_jitter is True
+    assert tasks.ingest_document.soft_time_limit == TWENTY_FIVE_MINUTES
+    assert tasks.ingest_document.time_limit == THIRTY_MINUTES
+    assert tasks.ingest_document.acks_late is True
+    assert tasks.ingest_document.ignore_result is True
 
 
 def test_engine_hides_sql_parameters_and_pings_pooled_connections(

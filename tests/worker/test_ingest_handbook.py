@@ -9,7 +9,10 @@ from sqlalchemy.orm import Session
 
 from hrcheck.document_metadata import DocumentMetadata, EmployeeGroup
 from hrcheck.storage.models import EMBEDDING_DIMENSIONS, Chunk, Document
-from hrcheck.worker.tasks import ingest_document
+
+# The module, not the task: pytest reads module globals while collecting, and reading the lazy
+# task configures the app before the fixtures have set the environment.
+from hrcheck.worker import tasks
 
 if TYPE_CHECKING:
     from conftest import FakeEmbeddingClient
@@ -55,7 +58,7 @@ def count_documents(engine: Engine, policy_name: str, version: str) -> int:
 def test_handbook_is_stored_with_its_sections(
     engine: Engine, fake_embedding: type[FakeEmbeddingClient]
 ) -> None:
-    result = ingest_document.apply(args=(HANDBOOK_UPLOAD_ID, HANDBOOK_METADATA))
+    result = tasks.ingest_document.apply(args=(HANDBOOK_UPLOAD_ID, HANDBOOK_METADATA))
 
     assert result.successful()
     with Session(engine) as session:
@@ -74,9 +77,9 @@ def test_running_the_same_job_twice_keeps_one_copy(engine: Engine) -> None:
     # Its own version, so the first test's stored copy does not count.
     metadata = HANDBOOK_METADATA | {"version": "2026-02"}
 
-    first_run = ingest_document.apply(args=(HANDBOOK_UPLOAD_ID, metadata))
+    first_run = tasks.ingest_document.apply(args=(HANDBOOK_UPLOAD_ID, metadata))
     chunk_count_after_first_run = len(chunks_of(engine, first_run.result))
-    second_run = ingest_document.apply(args=(HANDBOOK_UPLOAD_ID, metadata))
+    second_run = tasks.ingest_document.apply(args=(HANDBOOK_UPLOAD_ID, metadata))
 
     assert second_run.result == first_run.result
     assert count_documents(engine, metadata["policy_name"], metadata["version"]) == 1

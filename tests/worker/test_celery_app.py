@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 import structlog
 from celery.app.log import Logging
+from settings_environment import REQUIRED_VARIABLES
 
 from hrcheck.worker.celery_app import BROKER_VISIBILITY_TIMEOUT_SECONDS, app
 from hrcheck.worker.tasks import HARD_TIME_LIMIT_SECONDS, INGEST_DOCUMENT_TASK_NAME
@@ -40,10 +41,12 @@ def restore_global_logging(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     structlog.contextvars.clear_contextvars()
 
 
-def run_python(*arguments: str) -> subprocess.CompletedProcess[str]:
+def run_python(
+    *arguments: str, environment: dict[str, str] = EMPTY_ENVIRONMENT
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # noqa: S603 - our own interpreter and fixed arguments
         [sys.executable, *arguments],
-        env=EMPTY_ENVIRONMENT,
+        env=environment,
         capture_output=True,
         text=True,
         timeout=SUBPROCESS_TIMEOUT_SECONDS,
@@ -64,8 +67,26 @@ def test_worker_refuses_to_start_with_invalid_settings() -> None:
     assert "answer_model" in result.stdout + result.stderr  # pydantic names the missing field
 
 
-def test_broker_is_the_configured_redis_with_one_job_per_process() -> None:
-    assert app.conf.broker_url == DEFAULT_REDIS_URL
+def test_broker_is_the_configured_redis() -> None:
+    result = run_python(
+        "-c",
+        "from hrcheck.worker.celery_app import app; print(app.conf.broker_url)",
+        environment=EMPTY_ENVIRONMENT | REQUIRED_VARIABLES,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == DEFAULT_REDIS_URL
+
+
+def test_reading_the_broker_fails_with_invalid_settings() -> None:
+    # Celery's signals log and swallow errors; the broker must never fall back to its default.
+    result = run_python("-c", "from hrcheck.worker.celery_app import app; app.conf.broker_url")
+
+    assert result.returncode != 0
+    assert "answer_model" in result.stderr
+
+
+def test_one_job_per_process() -> None:
     assert app.conf.worker_prefetch_multiplier == 1
     assert app.conf.broker_transport_options == {"visibility_timeout": TWO_HOURS_IN_SECONDS}
     assert not app.conf.task_reject_on_worker_lost  # a job that kills its process is not requeued
