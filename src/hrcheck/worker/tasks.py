@@ -1,7 +1,7 @@
 """The `ingest_document` job: one uploaded policy file parsed, split, embedded and stored.
 
 Bad input and failures that would repeat fail the job at once. Only an embed service or
-database outage is retried, with growing waits. Logs carry the upload ID and the policy's name
+database outage is retried, with growing waits. Logs carry the upload ID and the policy's name,
 never section text, vectors or file paths.
 """
 
