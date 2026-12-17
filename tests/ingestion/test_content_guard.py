@@ -411,6 +411,20 @@ def test_payslip_explanations_pass() -> None:
     )
 
 
+def test_payslip_explanation_table_passes() -> None:
+    reject_forbidden_content(
+        a_table(
+            ("Item", "Meaning"),
+            ("Gross pay", "Pay before deductions"),
+            ("Net pay", "Pay after deductions"),
+        )
+    )
+
+
+def test_record_without_any_digit_passes() -> None:
+    reject_forbidden_content(a_document_with_texts("Name: Jane Doe", "Surname: Doe"))
+
+
 def test_short_value_without_a_digit_is_filled() -> None:
     # four words, the most a value without a digit may have
     document = a_document_with_texts("Name: Maria de la Cruz", "Employee ID: 4471")

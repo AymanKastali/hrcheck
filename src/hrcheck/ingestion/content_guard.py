@@ -133,11 +133,11 @@ def reject_forbidden_content(document: DoclingDocument) -> None:
                 page,
             )
 
-    filled_labels = _filled_record_labels(document)
-    if len(filled_labels) >= MIN_FILLED_RECORD_LABELS:
+    record_labels = _filled_in_record_labels(document)
+    if record_labels:
         _reject(
             FILLED_IN_RECORD_RULE,
-            f"{FILLED_IN_RECORD_REJECTION_PREFIX} ({', '.join(filled_labels)})",
+            f"{FILLED_IN_RECORD_REJECTION_PREFIX} ({', '.join(record_labels)})",
         )
 
 
@@ -222,9 +222,24 @@ def _personal_data_term_of(header_rows: list[list[TableCell]], column: int) -> s
     )
 
 
-def _filled_record_labels(document: DoclingDocument) -> list[str]:
-    """The distinct record labels that have a value, in reading order."""
-    filled_labels: dict[str, None] = {}
+def _filled_in_record_labels(document: DoclingDocument) -> list[str]:
+    """The filled labels, in reading order, when the document reads as a filled-in record.
+
+    None when fewer than two labels are filled, or when no filled value holds a digit: real records
+    carry an amount, an ID, a date or an IBAN, while a payslip explanation does not.
+    """
+    filled_fields = _filled_fields(document)
+    filled_labels = list(dict.fromkeys(label for label, _ in filled_fields))
+    has_enough_labels = len(filled_labels) >= MIN_FILLED_RECORD_LABELS
+    has_value_with_digit = any(_has_digit(value) for _, value in filled_fields)
+    if has_enough_labels and has_value_with_digit:
+        return filled_labels
+    return []
+
+
+def _filled_fields(document: DoclingDocument) -> list[tuple[str, str]]:
+    """Every (label, value) pair whose value is filled, in reading order."""
+    filled_fields: list[tuple[str, str]] = []
     # Every layer, so page headers and footers are read: payslips often put the name there.
     for item, _ in document.iterate_items(included_content_layers=set(ContentLayer)):
         if isinstance(item, TableItem):
@@ -235,8 +250,8 @@ def _filled_record_labels(document: DoclingDocument) -> list[str]:
             continue
         for label, value in labelled_values:
             if _is_filled(value):
-                filled_labels.setdefault(label)
-    return list(filled_labels)
+                filled_fields.append((label, value))
+    return filled_fields
 
 
 def _is_filled(value: str) -> bool:
@@ -244,9 +259,12 @@ def _is_filled(value: str) -> bool:
     is_a_label = _normalised(value) in RECORD_LABELS
     if _is_blank(value) or is_a_label:
         return False
-    has_digit = any(character.isdigit() for character in value)
     is_short = len(value.split()) <= MAX_WORDS_IN_VALUE_WITHOUT_DIGIT
-    return has_digit or is_short
+    return _has_digit(value) or is_short
+
+
+def _has_digit(value: str) -> bool:
+    return any(character.isdigit() for character in value)
 
 
 def _labelled_values_of_text(text: str) -> Iterator[tuple[str, str]]:
