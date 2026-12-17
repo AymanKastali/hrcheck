@@ -31,7 +31,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 - [x] 2.5 Embedding client for the `embed` service, batched, with retries (#14)
 - [x] 2.6 Chunk repository: save a document's chunks with embeddings and tags in one transaction; re-ingesting a version replaces it (#15)
 - [x] 2.7 Celery app and `ingest_document` task wiring 2.2 → 2.6; `worker` service in Compose with `uploads` volume (#17)
-- [ ] 2.8 `make ingest FILE=...` (or CLI) to queue a document; end-to-end test on the fixture
+- [x] 2.8 `make ingest FILE=...` (or CLI) to queue a document; end-to-end test on the fixture (#22)
 
 ## 3. Hybrid search and reranking
 
@@ -91,6 +91,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 
 Newest first. One line per merged PR: date, task ID, what landed, PR.
 
+- 2026-12-17: 2.8 `make ingest FILE=... METADATA=...` checks both files on the host, then a one-off `worker` container validates the metadata JSON, stores the file under a `uuid4().hex` upload ID (atomic rename), queues `ingest_document` and prints `upload_id=… task_id=…`; any failure, Ctrl+C included, leaves nothing in `uploads`; Redis down fails in ~6 s. `make test-e2e` (`e2e` marker, skipped by CI) ingests the fixture handbook on the live stack and cleans up only after the job's final log line (~17 s warm). Not yet checked: first-run e2e time on empty model volumes; a paused Redis can still hang the command (#22)
 - 2026-12-17: 1.7 `make up` (`docker compose up --build --detach --wait`, fails unless every service is healthy and `migrate` exits 0) and `make down` (keeps volumes); `worker` health check pings its own node over Redis; a compose test requires a health check on every long-running service. Not yet checked by hand: worker unhealthy when Redis stops, volumes kept after `make down` (#19)
 - 2026-12-17: 2.7 Celery app and `ingest_document` task: parse → forbidden-content guard → split → embed → save; only embed outages and database errors retried (3×, 60/120/240 s); upload IDs validated; logs carry task and upload IDs, never text or paths; a bad setting stops the app instead of a default broker; Compose `worker` with `uploads` and `worker-models` volumes (#17)
 - 2026-12-17: 2.4 forbidden-content guard `reject_forbidden_content`: rejects people tables with pay or personal data and filled-in employee records (two labels, one value with a digit); salary bands, blank forms and payslip explanations pass; no document text in errors or logs; payroll, payslip and salary-band fixtures (#16)
