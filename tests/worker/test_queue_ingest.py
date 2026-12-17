@@ -1,3 +1,4 @@
+import errno
 import json
 import os
 import subprocess
@@ -7,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, BinaryIO
 
 import pytest
 from kombu.exceptions import OperationalError
@@ -17,7 +18,7 @@ from structlog.testing import capture_logs
 from hrcheck.document_metadata import DocumentMetadata, EmployeeGroup
 from hrcheck.ingestion.parsing import MAX_FILE_BYTES
 from hrcheck.settings import Settings
-from hrcheck.worker.queue_ingest import main, queue_document
+from hrcheck.worker.queue_ingest import FAILURE_EXIT_CODE, main, queue_document
 from hrcheck.worker.tasks import UPLOAD_ID_PATTERN
 
 if TYPE_CHECKING:
@@ -32,7 +33,6 @@ LEAVE_METADATA = DocumentMetadata(
     employee_groups=frozenset({EmployeeGroup.EVERYONE}),
 ).model_dump(mode="json")
 QUEUED_TASK_ID = "task-1"
-FAILURE_EXIT_CODE = 1
 # Nothing listens on port 1, so a connection is refused at once.
 UNREACHABLE_REDIS_URL = "redis://127.0.0.1:1/0"
 FAIL_FAST_SECONDS = 10
@@ -44,9 +44,9 @@ class FakeIngestTask:
     """Stands in for `ingest_document`, recording what was queued; `failure` is raised instead."""
 
     queued_args: list[tuple[object, ...]] = field(default_factory=list)
-    failure: Exception | None = None
+    failure: BaseException | None = None
 
-    def apply_async(self, args: tuple[object, ...]) -> SimpleNamespace:
+    def apply_async(self, args: tuple[object, ...], **_publish_options: object) -> SimpleNamespace:
         if self.failure is not None:
             raise self.failure
         self.queued_args.append(args)
@@ -82,8 +82,10 @@ def metadata_file(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def uploads_dir(monkeypatch: pytest.MonkeyPatch, uploads_dir: Path) -> Path:
-    # Apart from the test's inputs in tmp_path, so an empty directory means nothing was stored.
-    directory = uploads_dir / "uploads"
+    # Overrides the conftest fixture, whose directory (tmp_path) becomes the parent here: apart
+    # from the test's inputs, so an empty uploads directory means nothing was stored.
+    parent = uploads_dir
+    directory = parent / "uploads"
     directory.mkdir()
     monkeypatch.setenv("UPLOADS_DIR", str(directory))
     Settings.settings_clear_cache()
@@ -143,8 +145,8 @@ def test_logging_is_configured_from_settings(
 
 @pytest.mark.usefixtures("ingest_task")
 def test_each_run_gets_its_own_upload_id(metadata_file: Path, uploads_dir: Path) -> None:
-    first = queue_document(HANDBOOK_PDF, metadata_file)
-    second = queue_document(HANDBOOK_PDF, metadata_file)
+    first = queue_document(HANDBOOK_PDF, metadata_file, uploads_dir)
+    second = queue_document(HANDBOOK_PDF, metadata_file, uploads_dir)
 
     assert first.upload_id != second.upload_id
     assert {path.name for path in uploads_dir.iterdir()} == {first.upload_id, second.upload_id}
@@ -185,7 +187,10 @@ def test_unreadable_metadata_file_is_rejected(
     exit_code = run_main(HANDBOOK_PDF, tmp_path / "missing.json")
 
     assert exit_code == FAILURE_EXIT_CODE
-    assert capsys.readouterr().err == "cannot read the metadata file\n"
+    assert (
+        capsys.readouterr().err
+        == "cannot read the metadata file (it must be readable by uid 1000)\n"
+    )
     assert ingest_task.queued_args == []
 
 
@@ -226,8 +231,8 @@ def document(request: pytest.FixtureRequest, tmp_path: Path) -> Path:
     [
         (missing_document, "the document is missing or not a regular file"),
         (directory_document, "the document is missing or not a regular file"),
-        (unreadable_document, "cannot read the document"),
-        (oversized_document, f"the document is over {MAX_FILE_BYTES} bytes"),
+        (unreadable_document, "cannot read the document (it must be readable by uid 1000)"),
+        (oversized_document, "the document is over the 50 MiB limit"),  # MAX_FILE_BYTES
     ],
     ids=["missing", "a directory", "unreadable", "over the size limit"],
     indirect=["document"],
@@ -282,9 +287,9 @@ def test_unreachable_redis_fails_fast(metadata_file: Path, uploads_dir: Path) ->
 
 
 @pytest.mark.usefixtures("ingest_task")
-def test_queued_log_line_carries_ids_but_no_paths(metadata_file: Path) -> None:
+def test_queued_log_line_carries_ids_but_no_paths(metadata_file: Path, uploads_dir: Path) -> None:
     with capture_logs() as events:
-        queued = queue_document(HANDBOOK_PDF, metadata_file)
+        queued = queue_document(HANDBOOK_PDF, metadata_file, uploads_dir)
 
     assert events == [
         {
@@ -297,3 +302,35 @@ def test_queued_log_line_carries_ids_but_no_paths(metadata_file: Path) -> None:
         }
     ]
     assert str(HANDBOOK_PDF) not in str(events)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [ValueError("cannot encode"), KeyboardInterrupt()],
+    ids=["an unexpected error", "Ctrl+C"],
+)
+def test_any_queuing_failure_removes_the_stored_file(
+    ingest_task: FakeIngestTask, metadata_file: Path, uploads_dir: Path, failure: BaseException
+) -> None:
+    ingest_task.failure = failure
+
+    with pytest.raises(type(failure)):
+        queue_document(HANDBOOK_PDF, metadata_file, uploads_dir)
+
+    assert list(uploads_dir.iterdir()) == []
+
+
+@pytest.mark.usefixtures("ingest_task")
+def test_failed_copy_leaves_no_partial_file(
+    monkeypatch: pytest.MonkeyPatch, metadata_file: Path, uploads_dir: Path
+) -> None:
+    def fail_midway(_source: object, target: BinaryIO) -> None:
+        target.write(b"%PDF-1.7 half")
+        raise OSError(errno.ENOSPC, "no space left on device")
+
+    monkeypatch.setattr("hrcheck.worker.queue_ingest.shutil.copyfileobj", fail_midway)
+
+    with pytest.raises(OSError, match="no space left"):
+        queue_document(HANDBOOK_PDF, metadata_file, uploads_dir)
+
+    assert list(uploads_dir.iterdir()) == []

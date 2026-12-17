@@ -34,6 +34,9 @@ down:  ## Stop and remove the containers; volumes (database, models, uploads) ar
 
 ingest:  ## Queue a policy document for ingestion: make ingest FILE=leave.pdf METADATA=leave.json (stack must be up)
 	$(if $(and $(FILE),$(METADATA)),,$(error usage: make ingest FILE=<document> METADATA=<metadata.json>))
+	@# Docker would create a missing path as a root-owned directory on the host.
+	@test -f "$(call absolute_path,$(FILE))" || { echo "make ingest: $(FILE) is not a file" >&2; exit 1; }
+	@test -f "$(call absolute_path,$(METADATA))" || { echo "make ingest: $(METADATA) is not a file" >&2; exit 1; }
 	docker compose run --rm --no-deps \
 		-v "$(call absolute_path,$(FILE))":/ingest/document:ro \
 		-v "$(call absolute_path,$(METADATA))":/ingest/metadata.json:ro \
