@@ -96,13 +96,7 @@ def test_fixture_handbook_is_ingested_end_to_end(queued_handbook: QueuedHandbook
 
 
 def _handbook_metadata(policy_name: str) -> dict[str, object]:
-    return {
-        "policy_name": policy_name,
-        "version": "2026-01",
-        "effective_date": "2026-01-01",
-        "country": "AE",
-        "employee_groups": ["everyone"],
-    }
+    return {"policy_name": policy_name}
 
 
 def _make_ingest(policy_name: str, metadata_file: Path) -> QueuedHandbook:

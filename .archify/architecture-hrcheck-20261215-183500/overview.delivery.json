@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "b27f1330-98db-4fa5-ae2b-853f7883b282",
+  "receiptId": "aed02956-effc-4fda-821e-41c70e07106b",
   "status": "current",
   "command": "deliver",
   "type": "architecture",
   "input": "/home/qas/Documents/me/hrcheck/.archify/architecture-hrcheck-20261215-183500/overview.json",
   "output": "/home/qas/Documents/me/hrcheck/.archify/architecture-hrcheck-20261215-183500/overview.html",
   "specification": {
-    "sha256": "9c2e3134d9549fb8c5436294a95d80a8302a73248ce858742ff2d09e09fa7ff0",
-    "bytes": 7411
+    "sha256": "9f2ed9703ca4eb5f66a16d7e9324743fb22087cd7167e29ad050fa89800398b4",
+    "bytes": 6874
   },
   "artifact": {
-    "sha256": "65e77d77d686370844823c348d9dc033a6a481a6e4e295ddc4adc4d2d860610b",
-    "bytes": 966724
+    "sha256": "c1e974f085781e434598cf932df2d80c79e8681248764477127690dceb208bef",
+    "bytes": 963917
   }
 }

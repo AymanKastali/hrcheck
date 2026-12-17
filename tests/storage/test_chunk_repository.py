@@ -1,6 +1,5 @@
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
@@ -9,7 +8,7 @@ from sqlalchemy.exc import DataError, InvalidRequestError
 from sqlalchemy.orm import Session
 from structlog.testing import capture_logs
 
-from hrcheck.document_metadata import DocumentMetadata, EmployeeGroup
+from hrcheck.document_metadata import DocumentMetadata
 from hrcheck.ingestion.splitting import Section
 from hrcheck.storage.chunk_repository import save_document
 from hrcheck.storage.models import EMBEDDING_DIMENSIONS, Chunk, Document
@@ -30,15 +29,8 @@ SICK_LEAVE = Section(("Leave", "Sick leave"), 5, 5, "Sick leave needs a note.")
 PARENTAL_LEAVE = Section(("Leave", "Parental leave"), 6, 7, "Parents get 90 days.")
 
 
-def leave_policy_metadata(**overrides: object) -> DocumentMetadata:
-    fields = {
-        "policy_name": "Leave policy",
-        "version": "v1",
-        "effective_date": date(2026, 1, 1),
-        "country": "AE",
-        "employee_groups": {EmployeeGroup.EVERYONE},
-    } | overrides
-    return DocumentMetadata.model_validate(fields)
+def leave_policy_metadata(policy_name: str = "Leave policy") -> DocumentMetadata:
+    return DocumentMetadata(policy_name=policy_name)
 
 
 def vectors_for(sections: Sequence[SectionToStore], value: float = 0.1) -> list[list[float]]:
@@ -65,11 +57,7 @@ def test_saves_document_and_chunks_in_reading_order(session: Session) -> None:
 
     document_id = save_document(session, leave_policy_metadata(), sections, vectors_for(sections))
 
-    document = session.get_one(Document, document_id)
-    assert (document.policy_name, document.version) == ("Leave policy", "v1")
-    assert document.effective_date == date(2026, 1, 1)
-    assert document.country == "AE"
-    assert document.employee_groups == ["everyone"]
+    assert session.get_one(Document, document_id).policy_name == "Leave policy"
     chunks = chunks_of(session, document_id)
     assert [chunk.position for chunk in chunks] == [0, 1]
     assert chunks[0].section_path == ["Leave", "Annual leave"]
@@ -77,16 +65,6 @@ def test_saves_document_and_chunks_in_reading_order(session: Session) -> None:
     assert chunks[0].text == ANNUAL_LEAVE.text
     assert len(chunks[0].embedding) == EMBEDDING_DIMENSIONS
     assert chunks[1].text == SICK_LEAVE.text
-
-
-def test_employee_groups_are_stored_sorted(session: Session) -> None:
-    metadata = leave_policy_metadata(
-        employee_groups={EmployeeGroup.MANAGER, EmployeeGroup.FULL_TIME}
-    )
-
-    document_id = save_document(session, metadata, [ANNUAL_LEAVE], vectors_for([ANNUAL_LEAVE]))
-
-    assert session.get_one(Document, document_id).employee_groups == ["full_time", "manager"]
 
 
 def test_sections_without_pages_are_stored(session: Session) -> None:
@@ -100,39 +78,33 @@ def test_sections_without_pages_are_stored(session: Session) -> None:
     assert (chunk.page_start, chunk.page_end) == (None, None)
 
 
-def test_saving_same_version_again_replaces_it(session: Session) -> None:
+def test_saving_same_policy_again_replaces_it(session: Session) -> None:
     # `ingested_at` is checked in the concurrency test; now() is fixed inside this transaction.
     first_sections = [ANNUAL_LEAVE, SICK_LEAVE]
     first_id = save_document(
         session, leave_policy_metadata(), first_sections, vectors_for(first_sections)
     )
-    corrected = leave_policy_metadata(
-        effective_date=date(2026, 2, 1), employee_groups={EmployeeGroup.FULL_TIME}
+    second_id = save_document(
+        session, leave_policy_metadata(), [PARENTAL_LEAVE], vectors_for([PARENTAL_LEAVE])
     )
-
-    second_id = save_document(session, corrected, [PARENTAL_LEAVE], vectors_for([PARENTAL_LEAVE]))
 
     assert second_id == first_id
     assert document_count(session) == 1
-    session.expire_all()
-    document = session.get_one(Document, first_id)
-    assert document.effective_date == date(2026, 2, 1)
-    assert document.employee_groups == ["full_time"]
     assert chunk_texts_of(session, first_id) == [PARENTAL_LEAVE.text]
 
 
-def test_other_version_is_stored_alongside(session: Session) -> None:
-    v1_id = save_document(
+def test_other_policy_is_stored_alongside(session: Session) -> None:
+    leave_id = save_document(
         session, leave_policy_metadata(), [ANNUAL_LEAVE], vectors_for([ANNUAL_LEAVE])
     )
 
-    v2_id = save_document(
-        session, leave_policy_metadata(version="v2"), [SICK_LEAVE], vectors_for([SICK_LEAVE])
+    sick_id = save_document(
+        session, leave_policy_metadata("Sick policy"), [SICK_LEAVE], vectors_for([SICK_LEAVE])
     )
 
-    assert v2_id != v1_id
-    assert chunk_texts_of(session, v1_id) == [ANNUAL_LEAVE.text]
-    assert chunk_texts_of(session, v2_id) == [SICK_LEAVE.text]
+    assert sick_id != leave_id
+    assert chunk_texts_of(session, leave_id) == [ANNUAL_LEAVE.text]
+    assert chunk_texts_of(session, sick_id) == [SICK_LEAVE.text]
 
 
 def test_failed_save_keeps_previous_version(session: Session) -> None:
@@ -142,13 +114,10 @@ def test_failed_save_keeps_previous_version(session: Session) -> None:
     sections = [SICK_LEAVE, PARENTAL_LEAVE]
     wrong_size_vector = [0.1] * 768
     embeddings = [vectors_for([SICK_LEAVE])[0], wrong_size_vector]
-    later_metadata = leave_policy_metadata(effective_date=date(2026, 3, 1))
 
     with pytest.raises(DataError):
-        save_document(session, later_metadata, sections, embeddings)
+        save_document(session, leave_policy_metadata(), sections, embeddings)
 
-    session.expire_all()
-    assert session.get_one(Document, document_id).effective_date == date(2026, 1, 1)
     assert chunk_texts_of(session, document_id) == [ANNUAL_LEAVE.text]
 
 
@@ -190,14 +159,13 @@ def test_log_line_has_ids_and_counts_but_no_text(session: Session) -> None:
             "log_level": "info",
             "document_id": document_id,
             "policy_name": "Leave policy",
-            "version": "v1",
             "chunk_count": 2,
         }
     ]
     assert ANNUAL_LEAVE.text not in str(entries)
 
 
-def test_concurrent_save_of_same_version_waits_and_wins(engine: Engine) -> None:
+def test_concurrent_save_of_same_policy_waits_and_wins(engine: Engine) -> None:
     metadata = leave_policy_metadata(policy_name="Concurrency policy")
     with Session(engine) as first_session:
         document_id = save_document(
@@ -219,10 +187,10 @@ def test_concurrent_save_of_same_version_waits_and_wins(engine: Engine) -> None:
             document = check_session.get_one(Document, document_id)
             assert document.ingested_at > first_ingested_at
             assert chunk_texts_of(check_session, document_id) == [SICK_LEAVE.text]
-            rows_of_this_version = select(func.count()).where(
-                Document.policy_name == metadata.policy_name, Document.version == metadata.version
+            rows_of_this_policy = select(func.count()).where(
+                Document.policy_name == metadata.policy_name
             )
-            assert check_session.scalar(rows_of_this_version) == 1
+            assert check_session.scalar(rows_of_this_policy) == 1
     finally:
         with Session(engine) as cleanup_session, cleanup_session.begin():
             cleanup_session.execute(delete(Document).where(Document.id == document_id))

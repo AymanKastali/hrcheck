@@ -1,4 +1,3 @@
-from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
@@ -13,17 +12,11 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
 BEFORE_NULLABLE_PAGES = "867d6895b9e4"  # the documents-and-chunks revision
+BEFORE_NAME_ONLY = "1fb3fa97a70b"  # the nullable-pages revision
 
 
 def leave_policy(**overrides: object) -> Document:
-    fields = {
-        "policy_name": "Leave policy",
-        "version": "v1",
-        "effective_date": date(2026, 1, 1),
-        "country": "AE",
-        "employee_groups": ["everyone"],
-    } | overrides
-    return Document(**fields)
+    return Document(**({"policy_name": "Leave policy"} | overrides))
 
 
 def annual_leave_chunk(**overrides: object) -> Chunk:
@@ -70,7 +63,7 @@ def test_chunk_round_trips(session: Session) -> None:
     assert session.scalars(select(Chunk).where(matches_annual_leave)).one() == chunk
 
 
-def test_same_policy_version_twice_is_rejected(session: Session) -> None:
+def test_same_policy_name_twice_is_rejected(session: Session) -> None:
     session.add(leave_policy())
     session.flush()
     session.add(leave_policy())
@@ -88,13 +81,6 @@ def test_deleting_document_deletes_chunks(session: Session) -> None:
     session.flush()
 
     assert session.scalar(select(func.count()).select_from(Chunk)) == 0
-
-
-def test_empty_employee_groups_is_rejected(session: Session) -> None:
-    session.add(leave_policy(employee_groups=[]))
-
-    with pytest.raises(IntegrityError):
-        session.flush()
 
 
 def test_page_end_before_page_start_is_rejected(session: Session) -> None:
@@ -153,6 +139,27 @@ def test_downgrading_past_nullable_pages_requires_pages_again(
     with pytest.raises(IntegrityError):
         session.flush()
     command.upgrade(alembic_config, "head")
+
+
+def test_upgrade_to_name_only_keeps_the_latest_version_of_each_policy(
+    alembic_config: Config, connection: Connection
+) -> None:
+    command.downgrade(alembic_config, BEFORE_NAME_ONLY)
+    connection.execute(
+        text(
+            "INSERT INTO documents (policy_name, version, effective_date, country,"
+            " employee_groups, ingested_at) VALUES"
+            " ('Leave policy', 'v1', '2026-01-01', 'AE', '{everyone}', '2026-01-01'),"
+            " ('Leave policy', 'v2', '2026-03-01', 'AE', '{everyone}', '2026-03-01')"
+        )
+    )
+
+    command.upgrade(alembic_config, "head")
+
+    assert connection.scalars(text("SELECT policy_name FROM documents")).all() == ["Leave policy"]
+    assert connection.scalar(text("SELECT ingested_at::date FROM documents")).isoformat() == (
+        "2026-03-01"
+    )
 
 
 def test_downgrade_removes_tables(connection: Connection, alembic_config: Config) -> None:

@@ -82,7 +82,6 @@ def queue_document(document: Path, metadata_file: Path, uploads_dir: Path) -> Qu
         upload_id=stored_upload.name,
         task_id=task_id,
         policy_name=metadata.policy_name,
-        version=metadata.version,
     )
     return QueuedIngest(stored_upload.name, task_id)
 

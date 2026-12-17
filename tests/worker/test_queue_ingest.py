@@ -5,7 +5,6 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass, field
-from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, BinaryIO
@@ -15,7 +14,7 @@ from kombu.exceptions import OperationalError
 from settings_environment import REQUIRED_VARIABLES
 from structlog.testing import capture_logs
 
-from hrcheck.document_metadata import DocumentMetadata, EmployeeGroup
+from hrcheck.document_metadata import DocumentMetadata
 from hrcheck.ingestion.parsing import MAX_FILE_BYTES
 from hrcheck.settings import Settings
 from hrcheck.worker.queue_ingest import FAILURE_EXIT_CODE, main, queue_document
@@ -25,13 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
 HANDBOOK_PDF = Path(__file__).parents[1] / "fixtures" / "handbook.pdf"
-LEAVE_METADATA = DocumentMetadata(
-    policy_name="Leave policy",
-    version="v1",
-    effective_date=date(2026, 1, 1),
-    country="AE",
-    employee_groups=frozenset({EmployeeGroup.EVERYONE}),
-).model_dump(mode="json")
+LEAVE_METADATA = DocumentMetadata(policy_name="Leave policy").model_dump(mode="json")
 QUEUED_TASK_ID = "task-1"
 # Nothing listens on port 1, so a connection is refused at once.
 UNREACHABLE_REDIS_URL = "redis://127.0.0.1:1/0"
@@ -156,11 +149,10 @@ def test_each_run_gets_its_own_upload_id(metadata_file: Path, uploads_dir: Path)
     ("metadata_text", "failing_field"),
     [
         ("{not json", "(whole payload)"),
-        (json.dumps({k: v for k, v in LEAVE_METADATA.items() if k != "version"}), "version"),
+        (json.dumps({}), "policy_name"),
         (json.dumps(LEAVE_METADATA | {"salary": "1000"}), "salary"),
-        (json.dumps(LEAVE_METADATA | {"country": "XX"}), "country"),
     ],
-    ids=["invalid JSON", "version missing", "unknown field", "unknown country"],
+    ids=["invalid JSON", "policy name missing", "unknown field"],
 )
 def test_invalid_metadata_is_rejected_before_storing(
     uploads_and_queue: UploadsAndQueue,
@@ -298,7 +290,6 @@ def test_queued_log_line_carries_ids_but_no_paths(metadata_file: Path, uploads_d
             "upload_id": queued.upload_id,
             "task_id": QUEUED_TASK_ID,
             "policy_name": "Leave policy",
-            "version": "v1",
         }
     ]
     assert str(HANDBOOK_PDF) not in str(events)

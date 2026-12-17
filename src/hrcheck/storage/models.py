@@ -1,6 +1,6 @@
 """The policy documents and the searchable chunks cut from them."""
 
-from datetime import date, datetime
+from datetime import datetime
 
 from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import (
@@ -46,21 +46,12 @@ class Base(DeclarativeBase):
 
 
 class Document(Base):
-    """One version of one policy, with the tags search filters on."""
+    """One policy document; uploading the same policy name again replaces it."""
 
     __tablename__ = "documents"
-    __table_args__ = (
-        # One row per policy version; ingestion (2.6) replaces an existing version.
-        UniqueConstraint("policy_name", "version"),
-        CheckConstraint("cardinality(employee_groups) > 0", name="has_employee_groups"),
-    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
-    policy_name: Mapped[str] = mapped_column(Text)
-    version: Mapped[str] = mapped_column(Text)
-    effective_date: Mapped[date]
-    country: Mapped[str] = mapped_column(Text)
-    employee_groups: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    policy_name: Mapped[str] = mapped_column(Text, unique=True)
     ingested_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

@@ -65,7 +65,7 @@
    "id": "splitter",
    "type": "backend",
    "label": "Section splitter",
-   "sublabel": "tags each chunk",
+   "sublabel": "section path + pages",
    "stage": 2
   },
   {
@@ -88,7 +88,7 @@
    "id": "pdf",
    "from": "ui",
    "to": "api",
-   "label": "policy + metadata",
+   "label": "policy + name",
    "variant": "emphasis"
   },
   {
@@ -144,7 +144,7 @@
    "id": "rows",
    "from": "splitter",
    "to": "pg",
-   "label": "text + tags"
+   "label": "text + section path"
   }
  ],
  "cards": [
@@ -152,9 +152,9 @@
    "dot": "amber",
    "title": "Chunk tags",
    "items": [
-    "policy \u00b7 version \u00b7 effective date \u00b7 country \u00b7 employee group \u00b7 section path",
-    "Country + group tags drive the per-user filter; section path is what citations point to",
-    "Personnel files and salaries are never indexed"
+    "policy name \u00b7 section path \u00b7 pages",
+    "Section path and pages are what citations point to",
+    "Upload policies only: no personnel files or salaries"
    ]
   },
   {

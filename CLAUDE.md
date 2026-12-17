@@ -31,7 +31,7 @@ make down      # stop; volumes are kept
   defaults, no secrets in output, settings where operators need them, errors surfaced, and tests.
 
 - `src/hrcheck/` layers, highest first: `ui | api | worker` → `agent` → `grounding | retriever |
-  conflicts | ingestion` → `storage`. Siblings never import each other; import-linter enforces it.
+  ingestion` → `storage`. Siblings never import each other; import-linter enforces it.
 - Python 3.14, ruff with **all** rules, ty with warnings as errors. Fix the code, don't add ignores.
 - Settings come from env via `hrcheck.settings.Settings`; add new ones to `.env.example`.
 - Schema changes go through Alembic migrations in `src/hrcheck/storage/migrations/versions/`.

@@ -26,7 +26,7 @@
    "id": "ui",
    "type": "frontend",
    "label": "Streamlit UI",
-   "sublabel": "chat + PDF viewer :8501",
+   "sublabel": "chat + upload :8501",
    "pos": [
     250,
     230
@@ -57,7 +57,7 @@
    "sublabel": "\u22644 LLM calls per question",
    "tag": "open detail",
    "href": "ask-question.html",
-   "explanation": "Decides which tool to call (search_policies, get_section), asks the LLM for a JSON answer, then passes the draft to the grounding check. Double-click to open the step-by-step question flow.",
+   "explanation": "Calls the search_policies tool, asks the LLM for a JSON answer, then passes the draft to the grounding check. Double-click to open the step-by-step question flow.",
    "pos": [
     720,
     230
@@ -87,7 +87,7 @@
    "type": "backend",
    "label": "Retriever",
    "sublabel": "search_policies tool",
-   "explanation": "A LangChain BaseRetriever over our own SQL: embeds the query, runs hybrid search filtered by the user's country and employee group, then reranks.",
+   "explanation": "A LangChain BaseRetriever over our own SQL: embeds the query, runs hybrid search over every stored policy, then reranks.",
    "pos": [
     755,
     410
@@ -116,7 +116,7 @@
    "id": "rerank",
    "type": "backend",
    "label": "Reranker",
-   "sublabel": "bge-reranker-v2-m3 \u00b7 TEI",
+   "sublabel": "gte-reranker-modernbert \u00b7 TEI",
    "pos": [
     1050,
     410
@@ -144,26 +144,11 @@
    "id": "grounding",
    "type": "security",
    "label": "Grounding check",
-   "sublabel": "quote match + HHEM",
+   "sublabel": "quote match",
    "tag": "drop or refuse",
-   "explanation": "Plain code decides what reaches the user: each sentence's quote must appear word for word in its cited chunk and HHEM must judge it supported. If no sentence survives, the answer is 'not covered in your HR policies'.",
+   "explanation": "Plain code decides what reaches the user: each sentence's quote must appear word for word in its cited chunk. If no sentence survives, the answer is 'not covered in your HR policies'.",
    "pos": [
     650,
-    70
-   ],
-   "size": [
-    150,
-    64
-   ]
-  },
-  {
-   "id": "playbook",
-   "type": "security",
-   "label": "Conflict check",
-   "sublabel": "policy vs policy",
-   "tag": "cites both",
-   "pos": [
-    860,
     70
    ],
    "size": [
@@ -206,7 +191,7 @@
    "sublabel": "Docling \u00b7 section splitter",
    "tag": "open detail",
    "href": "ingestion.html",
-   "explanation": "Parses each uploaded HR policy, splits it by section, tags every chunk with policy, version, effective date, country, employee group and section path, embeds it and stores it. Personnel files are never indexed. Double-click to open the ingestion flow.",
+   "explanation": "Parses each uploaded HR policy, splits it by section, tags every chunk with its policy name and section path, embeds it and stores it. Double-click to open the ingestion flow.",
    "pos": [
     330,
     570
@@ -245,7 +230,6 @@
     "rerank",
     "postgres",
     "grounding",
-    "playbook",
     "uploads",
     "redis",
     "worker",
@@ -314,13 +298,6 @@
    "variant": "security"
   },
   {
-   "id": "playbook-call",
-   "from": "agent",
-   "to": "playbook",
-   "label": "compare policies",
-   "variant": "security"
-  },
-  {
    "id": "save",
    "from": "api",
    "to": "uploads",
@@ -384,19 +361,19 @@
    "title": "Ask (read path)",
    "items": [
     "Agent \u2192 Retriever \u2192 Embeddings, Postgres, Reranker",
-    "Search filtered by the user's country and employee group",
     "LLM drafts JSON: sentence, chunk ID, exact quote",
-    "Grounding check keeps only supported sentences, else refuses",
-    "Agent, Retriever, Grounding and Conflict check run inside the api container"
+    "Grounding check keeps only sentences whose quote matches, else refuses",
+    "Agent, Retriever and Grounding run inside the api container"
    ]
   },
   {
    "dot": "amber",
    "title": "Upload (write path)",
    "items": [
-    "HR uploads a policy; the API saves it and queues a job in Redis",
+    "HR uploads a policy with its name; the API saves it and queues a job in Redis",
     "Worker writes chunks and vectors into the same Postgres and Embeddings the Retriever reads",
-    "Policies only: no personnel files or salaries"
+    "Re-uploading a policy name replaces that policy",
+    "Upload policies only: no personnel files or salaries"
    ]
   },
   {
@@ -404,7 +381,7 @@
    "title": "Quality",
    "items": [
     "Langfuse (with ClickHouse + MinIO) traces every step",
-    "DeepEval on our own ~150 HR questions + refusal tests, graded by gemma3:4b, on demand"
+    "pytest evals on ~30 HR questions: citation correctness and refusals"
    ]
   }
  ]
