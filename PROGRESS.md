@@ -2,7 +2,7 @@
 
 Tracks where hrcheck is against the [build order in STACK.md §8](STACK.md#8-build-order).
 
-**One task = one PR.** Name the task ID in the PR title (e.g. `2.3 Section splitter`), tick it when the PR is merged and add a line to the log.
+**One task = one PR.** Name the task ID in the PR title (e.g. `2.3 Section splitter`), tick it and add a line to the log in a commit on the task's own branch, before the PR is merged.
 If a task turns out too big for one reviewable PR, split it here first.
 
 Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracked in [STACK.md §7](STACK.md#7-week-1-checks); run them as soon as step 1 is up.
