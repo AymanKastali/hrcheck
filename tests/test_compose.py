@@ -69,6 +69,10 @@ def test_worker_starts_after_migrate_and_keeps_uploads(services: dict[str, dict]
 def test_every_long_running_service_reports_its_health(services: dict[str, dict]) -> None:
     # `make up` waits on these: a service without a health check counts as up the moment it starts.
     one_shot = {name for name, service in services.items() if service.get("restart") == "no"}
-    unchecked = [name for name in services.keys() - one_shot if "healthcheck" not in services[name]]
+    unchecked = [
+        name
+        for name, service in services.items()
+        if name not in one_shot and "healthcheck" not in service
+    ]
     assert one_shot == {"migrate"}
     assert unchecked == []
