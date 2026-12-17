@@ -7,7 +7,12 @@ import pytest
 from settings_environment import set_minimal_settings_environment
 from structlog.testing import capture_logs
 
-from hrcheck.embedding import RETRYABLE_STATUS_CODES, EmbeddingClient, EmbeddingError
+from hrcheck.embedding import (
+    RETRYABLE_STATUS_CODES,
+    EmbeddingClient,
+    EmbeddingError,
+    EmbeddingUnavailableError,
+)
 from hrcheck.settings import Settings
 from hrcheck.storage.models import EMBEDDING_DIMENSIONS
 
@@ -171,7 +176,7 @@ def test_gives_up_after_max_attempts(max_attempts: int) -> None:
 
     with (
         a_client(always_overloaded, max_attempts=max_attempts) as client,
-        pytest.raises(EmbeddingError, match=f"after {max_attempts} attempts") as raised,
+        pytest.raises(EmbeddingUnavailableError, match=f"after {max_attempts} attempts") as raised,
     ):
         client.embed(CHUNK_TEXTS[:1])
 
@@ -190,6 +195,7 @@ def test_client_errors_fail_without_retry(status_code: int) -> None:
         client.embed(CHUNK_TEXTS[:1])
 
     assert len(attempts) == 1
+    assert not isinstance(raised.value, EmbeddingUnavailableError)
     assert CHUNK_TEXTS[0] not in all_messages_in_chain(raised.value)
 
 
@@ -198,9 +204,10 @@ def test_unsupported_url_scheme_fails_without_retry() -> None:
     http_client = httpx.Client(base_url="ftp://embed.test")
     client = EmbeddingClient(http_client, batch_size=1, max_attempts=3, sleep=waits.append)
 
-    with client, pytest.raises(EmbeddingError, match="UnsupportedProtocol"):
+    with client, pytest.raises(EmbeddingError, match="UnsupportedProtocol") as raised:
         client.embed(CHUNK_TEXTS[:1])
 
+    assert not isinstance(raised.value, EmbeddingUnavailableError)
     assert waits == []
 
 

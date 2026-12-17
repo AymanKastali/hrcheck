@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 from settings_environment import REQUIRED_VARIABLES, set_minimal_settings_environment
@@ -171,3 +173,13 @@ def test_name_with_surrounding_spaces_fails(monkeypatch: pytest.MonkeyPatch, nam
 
     with pytest.raises(ValidationError):
         Settings()
+
+
+def test_uploads_live_in_the_uploads_volume() -> None:
+    assert Settings().uploads_dir == Path("/uploads")
+
+
+def test_uploads_dir_can_be_overridden(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("UPLOADS_DIR", str(tmp_path))
+
+    assert Settings().uploads_dir == tmp_path

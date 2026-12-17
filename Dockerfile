@@ -20,4 +20,8 @@ COPY --from=builder --chown=app:app /app/.venv /app/.venv
 COPY --from=builder /app/pyproject.toml /app/pyproject.toml
 ENV PATH="/app/.venv/bin:$PATH"
 WORKDIR /app
+# A new named volume takes the owner of the directory it is mounted on; without these, the
+# worker's uploads and model volumes would be root-owned and unwritable for app.
+RUN mkdir -p /uploads /home/app/.cache/huggingface \
+    && chown app:app /uploads /home/app/.cache /home/app/.cache/huggingface
 USER app

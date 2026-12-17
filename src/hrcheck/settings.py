@@ -1,9 +1,11 @@
-"""Service addresses, the answer model and log output, read and validated from the environment.
+"""Service addresses, the answer model, the uploads directory and log output, read and validated
+from the environment.
 
 Each entry point (api, worker, migrate) calls `Settings.settings_cached()` first, so a missing
 or malformed variable stops it at startup instead of on the first request.
 """
 
+from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import (
@@ -62,6 +64,9 @@ class Settings(BaseSettings):
     embed_batch_size: EmbedBatchSize = 8
     embed_timeout_seconds: PositiveFloat = 120.0
     embed_max_attempts: EmbedAttempts = 3
+
+    # Uploaded files, named by upload ID; the Compose `uploads` volume.
+    uploads_dir: Path = Path("/uploads")
 
     log_level: LogLevel = "INFO"
     log_format: LogFormat = "json"
