@@ -1,5 +1,7 @@
 from typing import TYPE_CHECKING
 
+import pytest
+
 from hrcheck.document_metadata import DocumentMetadata
 from hrcheck.ingestion.splitting import Section
 from hrcheck.storage.chunk_repository import save_document
@@ -67,3 +69,9 @@ def test_match_carries_citation_fields(session: Session) -> None:
 
 def test_empty_index_returns_nothing(session: Session) -> None:
     assert search_by_vector(session, one_hot(1), limit=5) == []
+
+
+@pytest.mark.parametrize("limit", [0, -1])
+def test_limit_below_one_is_rejected(session: Session, limit: int) -> None:
+    with pytest.raises(ValueError, match=f"at least 1, got {limit}"):
+        search_by_vector(session, one_hot(1), limit=limit)

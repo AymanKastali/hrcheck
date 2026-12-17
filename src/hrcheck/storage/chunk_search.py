@@ -29,6 +29,9 @@ def search_by_vector(
     session: Session, query_embedding: Sequence[float], *, limit: int
 ) -> list[ChunkMatch]:
     """Returns up to `limit` chunks across all documents, nearest first; reads only."""
+    if limit < 1:
+        message = f"limit must be at least 1, got {limit}"
+        raise ValueError(message)
     # Cosine distance is the operator the HNSW index is built for, so the index serves this query.
     nearest_chunks = (
         select(Chunk, Document.policy_name)
@@ -36,10 +39,11 @@ def search_by_vector(
         .order_by(Chunk.embedding.cosine_distance(query_embedding))
         .limit(limit)
     )
-    return [_to_match(chunk, policy_name) for chunk, policy_name in session.execute(nearest_chunks)]
+    rows = session.execute(nearest_chunks)
+    return [_chunk_match_from(chunk, policy_name) for chunk, policy_name in rows]
 
 
-def _to_match(chunk: Chunk, policy_name: str) -> ChunkMatch:
+def _chunk_match_from(chunk: Chunk, policy_name: str) -> ChunkMatch:
     return ChunkMatch(
         chunk_id=chunk.id,
         policy_name=policy_name,
