@@ -1,0 +1,55 @@
+<!-- markdownlint-disable MD013 -->
+
+# hrcheck
+
+Self-hosted HR policy assistant: answers only from the company's own HR policies, with a citation
+on every sentence, and refuses when no policy supports an answer. See [README.md](README.md) for
+the product and [STACK.md](STACK.md) for the locked stack.
+
+## Read before changing anything
+
+- [STACK.md](STACK.md): the stack is **locked**. Change a pick only through its §6 fallbacks.
+- [PROGRESS.md](PROGRESS.md): build order and which task is next.
+- `.archify/`: architecture diagrams; the import-linter layers in `pyproject.toml` follow them.
+
+## Commands
+
+```bash
+make install   # deps + git hooks (prek)
+make format    # ruff format + autofix
+make lint      # every pre-commit hook on all files, same as CI: ruff, ty, import-linter, pytest, actionlint, image build
+make test      # pytest (unit + Postgres via testcontainers; e2e excluded)
+make up        # whole stack, waits until healthy; make test-e2e needs it
+make down      # stop; volumes are kept
+```
+
+`make lint` is the gate: run it before claiming a task is done.
+
+## Layout and rules
+
+- **Production-ready code only.** Every change (logging, config, features, tests) needs safe
+  defaults, no secrets in output, settings where operators need them, errors surfaced, and tests.
+
+- `src/hrcheck/` layers, highest first: `ui | api | worker` → `agent` → `grounding | retriever |
+  conflicts | ingestion` → `storage`. Siblings never import each other; import-linter enforces it.
+- Python 3.14, ruff with **all** rules, ty with warnings as errors. Fix the code, don't add ignores.
+- Settings come from env via `hrcheck.settings.Settings`; add new ones to `.env.example`.
+- Schema changes go through Alembic migrations in `src/hrcheck/storage/migrations/versions/`.
+- Tests live in `tests/`, mirroring `src/`. Stack-dependent tests are marked `e2e`.
+- Docker: native Docker Engine only (`DOCKER_CONTEXT=default`), never Docker Desktop.
+- Never index or log personnel files, salaries or individual employee records.
+- Never read or print `.env`; it holds real secrets. Use `.env.example`.
+
+## Task workflow
+
+- **One task, one branch, one PR.** Each task from [PROGRESS.md](PROGRESS.md) gets its own branch
+  from `main`; never mix tasks on a branch. Name the task ID in the PR title.
+- **Update PROGRESS.md on the task's branch.** Tick the task and add its log line in a commit on
+  the same branch as the work, not in a follow-up PR.
+- **Clean-code review before merge, source code only.** If the branch changes `src/`, run the
+  `clean-code-reviewer` agent on the source diff alone (`git diff main...HEAD -- src/`; no docs,
+  tests or config), fix what it finds in new commits on the same branch, and only then ask for the
+  merge. Branches that don't touch `src/` skip the review.
+- **Never merge without the owner's explicit go for that PR.** No `gh pr merge`, no GitHub MCP
+  merge, no local merge into `main`. Stop once CI passes and report the PR link and status.
+  Approval to merge one PR never covers another.
