@@ -71,6 +71,12 @@ def test_empty_index_returns_nothing(session: Session) -> None:
     assert search_by_vector(session, one_hot(1), limit=5) == []
 
 
+def test_search_leaves_transaction_for_the_caller_to_end(session: Session) -> None:
+    search_by_vector(session, one_hot(1), limit=5)
+
+    assert session.in_transaction()
+
+
 @pytest.mark.parametrize("limit", [0, -1])
 def test_limit_below_one_is_rejected(session: Session, limit: int) -> None:
     with pytest.raises(ValueError, match=f"at least 1, got {limit}"):

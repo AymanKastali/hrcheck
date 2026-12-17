@@ -10,6 +10,7 @@ from hrcheck.storage.models import Chunk, Document
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from sqlalchemy.engine import Row
     from sqlalchemy.orm import Session
 
 
@@ -28,15 +29,18 @@ class ChunkMatch:
 def search_by_vector(
     session: Session, query_embedding: Sequence[float], *, limit: int
 ) -> list[ChunkMatch]:
-    """Returns up to `limit` chunks across all documents, nearest first; reads only."""
+    """Returns up to `limit` chunks across all documents, nearest first.
+
+    Only reads, but leaves the session's transaction open; the caller ends it.
+    """
     if limit < 1:
         message = f"limit must be at least 1, got {limit}"
         raise ValueError(message)
     # Cosine distance is the operator the HNSW index is built for, so the index serves this query.
     # Only the citation columns: a whole Chunk would also load its embedding and search vector.
-    nearest_chunks = (
+    nearest_chunks_query = (
         select(
-            Chunk.id,
+            Chunk.id.label("chunk_id"),
             Document.policy_name,
             Chunk.section_path,
             Chunk.page_start,
@@ -47,15 +51,17 @@ def search_by_vector(
         .order_by(Chunk.embedding.cosine_distance(query_embedding))
         .limit(limit)
     )
-    citation_rows = session.execute(nearest_chunks)
-    return [
-        ChunkMatch(
-            chunk_id=chunk_id,
-            policy_name=policy_name,
-            section_path=tuple(section_path),
-            page_start=page_start,
-            page_end=page_end,
-            text=text,
-        )
-        for chunk_id, policy_name, section_path, page_start, page_end, text in citation_rows
-    ]
+    return [_to_chunk_match(row) for row in session.execute(nearest_chunks_query)]
+
+
+def _to_chunk_match(
+    row: Row[int, str, list[str], int | None, int | None, str],
+) -> ChunkMatch:
+    return ChunkMatch(
+        chunk_id=row.chunk_id,
+        policy_name=row.policy_name,
+        section_path=tuple(row.section_path),
+        page_start=row.page_start,
+        page_end=row.page_end,
+        text=row.text,
+    )
