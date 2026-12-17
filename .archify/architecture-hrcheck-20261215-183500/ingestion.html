@@ -6262,7 +6262,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <text x="960" y="68" class="t-dim" font-size="9" font-weight="600" text-anchor="middle">05 / Store</text>
 
         <!-- Flow paths -->
-        <path data-edge-from="ui" data-edge-to="api" data-edge-label="policy + metadata" data-edge-key="0" data-edge-id="pdf" data-composition-points="100,186;100,242" d="M 100 186 L 100 242" class="a-emphasis" data-animate="edge" style="--step:0" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+        <path data-edge-from="ui" data-edge-to="api" data-edge-label="policy + name" data-edge-key="0" data-edge-id="pdf" data-composition-points="100,186;100,242" d="M 100 186 L 100 242" class="a-emphasis" data-animate="edge" style="--step:0" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         <path data-edge-from="api" data-edge-to="uploads" data-edge-label="save file" data-edge-key="1" data-edge-id="save" data-composition-points="156,262;207.5,262;207.5,157;259,157" d="M 156 262 L 207.5 262 L 207.5 157 L 259 157" class="a-emphasis" data-animate="edge" style="--step:1" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         <path data-edge-from="api" data-edge-to="redis" data-edge-label="job" data-edge-key="2" data-edge-id="enqueue" data-composition-points="156,280;259,280" d="M 156 280 L 259 280" class="a-dashed" data-animate="edge" style="--step:2" stroke-width="1.4" marker-end="url(#arrowhead-dashed)"/>
         <path data-edge-from="redis" data-edge-to="docling" data-edge-label="job id" data-edge-key="3" data-edge-id="pick" data-composition-points="371,271;422.5,271;422.5,166;474,166" d="M 371 271 L 422.5 271 L 422.5 166 L 474 166" class="a-dashed" data-animate="edge" style="--step:3" stroke-width="1.4" marker-end="url(#arrowhead-dashed)"/>
@@ -6270,7 +6270,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <path data-edge-from="docling" data-edge-to="splitter" data-edge-label="structured doc" data-edge-key="5" data-edge-id="doc" data-composition-points="530,186;530,242" d="M 530 186 L 530 242" class="a-emphasis" data-animate="edge" style="--step:5" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         <path data-edge-from="splitter" data-edge-to="embed" data-edge-label="chunk text" data-edge-key="6" data-edge-id="chunks" data-composition-points="586,262;637.5,262;637.5,157;689,157" d="M 586 262 L 637.5 262 L 637.5 157 L 689 157" class="a-emphasis" data-animate="edge" style="--step:6" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         <path data-edge-from="embed" data-edge-to="pg" data-edge-label="vectors" data-edge-key="7" data-edge-id="vectors" data-composition-points="801,148;904,148" d="M 801 148 L 904 148" class="a-emphasis" data-animate="edge" style="--step:7" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
-        <path data-edge-from="splitter" data-edge-to="pg" data-edge-label="text + tags" data-edge-key="8" data-edge-id="rows" data-composition-points="586,280;852.5,280;852.5,166;904,166" d="M 586 280 L 852.5 280 L 852.5 166 L 904 166" class="a-default" data-animate="edge" style="--step:8" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="splitter" data-edge-to="pg" data-edge-label="text + section path" data-edge-key="8" data-edge-id="rows" data-composition-points="586,280;852.5,280;852.5,166;904,166" d="M 586 280 L 852.5 280 L 852.5 166 L 904 166" class="a-default" data-animate="edge" style="--step:8" stroke-width="1.4" marker-end="url(#arrowhead)"/>
 
         <!-- Nodes -->
         <g id="node-ui" data-node-id="ui" data-node-label="Streamlit" tabindex="0" role="button" aria-label="Focus Streamlit, HR upload form, 01 / Upload" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="HR upload form" data-node-context="01 / Upload">
@@ -6335,15 +6335,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <text data-detail="context" x="530" y="165" class="t-muted" font-size="7" text-anchor="middle">worker · OCR off</text>
         </g>
 
-        <g id="node-splitter" data-node-id="splitter" data-node-label="Section splitter" tabindex="0" role="button" aria-label="Focus Section splitter, tags each chunk, 03 / Parse" aria-pressed="false" data-node-kind="backend" data-node-sublabel="tags each chunk" data-node-context="03 / Parse">
-          <title>Section splitter · tags each chunk · 03 / Parse</title>
+        <g id="node-splitter" data-node-id="splitter" data-node-label="Section splitter" tabindex="0" role="button" aria-label="Focus Section splitter, section path + pages, 03 / Parse" aria-pressed="false" data-node-kind="backend" data-node-sublabel="section path + pages" data-node-context="03 / Parse">
+          <title>Section splitter · section path + pages · 03 / Parse</title>
           <rect x="474" y="242" width="112" height="58" rx="6" class="c-mask"/>
           <rect x="474" y="242" width="112" height="58" rx="6" class="c-backend" data-animate="node" style="--step:6" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(480 248) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
           <text data-node-label="" data-detail-anchor="" x="530" y="273" class="t-primary" font-size="10" font-weight="600" text-anchor="middle">Section splitter</text>
-          <text data-detail="context" x="530" y="286.4" class="t-muted" font-size="7" text-anchor="middle">tags each chunk</text>
+          <text data-detail="context" x="530" y="286.4" class="t-muted" font-size="7" text-anchor="middle">section path + pages</text>
         </g>
 
         <g id="node-embed" data-node-id="embed" data-node-label="Embeddings" tabindex="0" role="button" aria-label="Focus Embeddings, bge-m3 · TEI, 04 / Embed" aria-pressed="false" data-node-kind="backend" data-node-sublabel="bge-m3 · TEI" data-node-context="04 / Embed">
@@ -6370,9 +6370,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </g>
 
         <!-- Flow labels -->
-        <g data-detail="context" data-edge-from="ui" data-edge-to="api" data-edge-label="policy + metadata" data-edge-key="0" data-edge-id="pdf">
-          <rect x="52.35" y="193" width="95.3" height="16" rx="4" class="c-mask"/>
-          <text x="100" y="204" class="t-edge-emphasis" font-size="8" text-anchor="middle">policy + metadata</text>
+        <g data-detail="context" data-edge-from="ui" data-edge-to="api" data-edge-label="policy + name" data-edge-key="0" data-edge-id="pdf">
+          <rect x="62.15" y="193" width="75.7" height="16" rx="4" class="c-mask"/>
+          <text x="100" y="204" class="t-edge-emphasis" font-size="8" text-anchor="middle">policy + name</text>
         </g>
         <g data-detail="context" data-edge-from="api" data-edge-to="uploads" data-edge-label="save file" data-edge-key="1" data-edge-id="save">
           <rect x="179.45" y="188.5" width="56.1" height="16" rx="4" class="c-mask"/>
@@ -6402,9 +6402,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <rect x="829.35" y="127" width="46.3" height="16" rx="4" class="c-mask"/>
           <text x="852.5" y="138" class="t-edge-emphasis" font-size="8" text-anchor="middle">vectors</text>
         </g>
-        <g data-detail="context" data-edge-from="splitter" data-edge-to="pg" data-edge-label="text + tags" data-edge-key="8" data-edge-id="rows">
-          <rect x="819.55" y="202" width="65.9" height="16" rx="4" class="c-mask"/>
-          <text x="852.5" y="213" class="t-edge-default" font-size="8" text-anchor="middle">text + tags</text>
+        <g data-detail="context" data-edge-from="splitter" data-edge-to="pg" data-edge-label="text + section path" data-edge-key="8" data-edge-id="rows">
+          <rect x="799.95" y="202" width="105.1" height="16" rx="4" class="c-mask"/>
+          <text x="852.5" y="213" class="t-edge-default" font-size="8" text-anchor="middle">text + section path</text>
         </g>
 
         <!-- Legend -->
@@ -6632,9 +6632,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <h3>Chunk tags</h3>
         </div>
         <ul>
-          <li>policy · version · effective date · country · employee group · section path</li>
-          <li>Country + group tags drive the per-user filter; section path is what citations point to</li>
-          <li>Personnel files and salaries are never indexed</li>
+          <li>policy name · section path · pages</li>
+          <li>Section path and pages are what citations point to</li>
+          <li>Upload policies only: no personnel files or salaries</li>
         </ul>
       </div>
 

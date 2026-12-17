@@ -6300,11 +6300,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </g>
         </g>
 
-        <g data-edge-from="agent" data-edge-to="retriever" data-edge-label="search(query, profile)" data-edge-key="4" data-edge-id="search">
+        <g data-edge-from="agent" data-edge-to="retriever" data-edge-label="search(query)" data-edge-key="4" data-edge-id="search">
           <path data-composition-edge-from="agent" data-composition-edge-to="retriever" data-composition-edge-id="search" data-composition-points="321.1428571428571,280;516.2857142857142,280" d="M 321.1428571428571 280 L 516.2857142857142 280" class="a-default" data-animate="edge" style="--step:4" stroke-width="1.4" marker-end="url(#arrowhead)"/>
         <g data-detail="context">
-          <rect x="340.11428571428564" y="260" width="157.2" height="18" rx="3" class="c-mask"/>
-          <text x="418.71428571428567" y="270" class="t-muted" font-size="11" text-anchor="middle">search(query, profile)</text>
+          <rect x="369.8142857142857" y="260" width="97.8" height="18" rx="3" class="c-mask"/>
+          <text x="418.71428571428567" y="270" class="t-muted" font-size="11" text-anchor="middle">search(query)</text>
         </g>
         </g>
 
@@ -6330,7 +6330,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <rect x="588.8571428571429" y="344" width="78" height="18" rx="3" class="c-mask"/>
           <text x="627.8571428571429" y="354" class="t-muted" font-size="11" text-anchor="middle">hybrid SQL</text>
         </g>
-        <text data-detail="context" x="542.2857142857142" y="382" class="t-muted" font-size="7"><tspan x="542.2857142857142" dy="0">vector + FTS,</tspan><tspan x="542.2857142857142" dy="11">RRF, country +</tspan><tspan x="542.2857142857142" dy="11">group filter</tspan></text>
+        <text data-detail="context" x="542.2857142857142" y="382" class="t-muted" font-size="7"><tspan x="542.2857142857142" dy="0">vector + FTS,</tspan><tspan x="542.2857142857142" dy="11">fused with RRF</tspan></text>
         </g>
 
         <g data-edge-from="pg" data-edge-to="retriever" data-edge-label="top 20 chunks" data-edge-key="8" data-edge-id="top20">
@@ -6387,7 +6387,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <rect x="503.57142857142856" y="596" width="144" height="18" rx="3" class="c-mask"/>
           <text x="575.5714285714286" y="606" class="t-edge-security" font-size="11" text-anchor="middle">verify each sentence</text>
         </g>
-        <text data-detail="context" x="333.1428571428571" y="634" class="t-muted" font-size="7"><tspan x="333.1428571428571" dy="0">drop if quote not</tspan><tspan x="333.1428571428571" dy="11">found or HHEM</tspan><tspan x="333.1428571428571" dy="11">says unsupported</tspan></text>
+        <text data-detail="context" x="333.1428571428571" y="634" class="t-muted" font-size="7"><tspan x="333.1428571428571" dy="0">drop if the quote</tspan><tspan x="333.1428571428571" dy="11">is not in the</tspan><tspan x="333.1428571428571" dy="11">cited chunk</tspan></text>
         </g>
 
         <g data-edge-from="ground" data-edge-to="agent" data-edge-label="kept sentences or refuse" data-edge-key="15" data-edge-id="kept">
@@ -6406,11 +6406,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </g>
         </g>
 
-        <g data-edge-from="api" data-edge-to="ui" data-edge-label="show + highlight policy" data-edge-key="17" data-edge-id="render">
+        <g data-edge-from="api" data-edge-to="ui" data-edge-label="show answer + citations" data-edge-key="17" data-edge-id="render">
           <path data-composition-edge-from="api" data-composition-edge-to="ui" data-composition-edge-id="render" data-composition-points="202.57142857142856,728;112,728" d="M 202.57142857142856 728 L 112 728" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" stroke-dasharray="3,5" marker-end="url(#arrowhead)"/>
         <g data-detail="context">
           <rect x="75.38571428571429" y="708" width="163.79999999999998" height="18" rx="3" class="c-mask"/>
-          <text x="157.28571428571428" y="718" class="t-muted" font-size="11" text-anchor="middle">show + highlight policy</text>
+          <text x="157.28571428571428" y="718" class="t-muted" font-size="11" text-anchor="middle">show answer + citations</text>
         </g>
         </g>
 
@@ -6514,8 +6514,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <text data-detail="context" x="732.4285714285714" y="115" class="t-muted" font-size="7" text-anchor="middle">pgvector + FTS</text>
         </g>
 
-        <g id="node-ground" data-node-id="ground" data-node-label="Grounding" tabindex="0" role="button" aria-label="Focus Grounding, quote + HHEM, Sequence participant" aria-pressed="false" data-node-kind="security" data-node-sublabel="quote + HHEM" data-node-context="Sequence participant">
-          <title>Grounding · quote + HHEM · Sequence participant</title>
+        <g id="node-ground" data-node-id="ground" data-node-label="Grounding" tabindex="0" role="button" aria-label="Focus Grounding, quote match, Sequence participant" aria-pressed="false" data-node-kind="security" data-node-sublabel="quote match" data-node-context="Sequence participant">
+          <title>Grounding · quote match · Sequence participant</title>
           <rect x="794" y="72" width="86" height="60" rx="6" class="c-mask"/>
           <rect x="794" y="72" width="86" height="60" rx="6" class="c-security" data-animate="node" style="--step:7" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(800 78) scale(0.6875)">
@@ -6523,7 +6523,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <path d="m5.8 8 1.5 1.5 3-3"/>
           </g>
           <text data-node-label="" data-detail-anchor="" x="837" y="101" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Grounding</text>
-          <text data-detail="context" x="837" y="115" class="t-muted" font-size="7" text-anchor="middle">quote + HHEM</text>
+          <text data-detail="context" x="837" y="115" class="t-muted" font-size="7" text-anchor="middle">quote match</text>
         </g>
 
         <!-- Legend -->
@@ -6752,7 +6752,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </div>
         <ul>
           <li>At most 4 LLM calls per question</li>
-          <li>The agent may call get_section for more context before drafting</li>
         </ul>
       </div>
 
@@ -6763,7 +6762,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </div>
         <ul>
           <li>The LLM only drafts</li>
-          <li>Plain code (quote match + HHEM) decides what the user sees</li>
+          <li>Plain code (quote match) decides what the user sees</li>
           <li>No surviving sentence → &#39;not covered in your HR policies&#39;</li>
           <li>Every answer ends with &#39;for your case, contact HR&#39;</li>
         </ul>

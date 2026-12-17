@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "712d1448-bd7b-4c57-a829-0982fc4bde13",
+  "receiptId": "08500731-49be-400f-96c7-cc2b9a030216",
   "status": "current",
   "command": "deliver",
   "type": "dataflow",
   "input": "/home/qas/Documents/me/hrcheck/.archify/architecture-hrcheck-20261215-183500/ingest.json",
   "output": "/home/qas/Documents/me/hrcheck/.archify/architecture-hrcheck-20261215-183500/ingestion.html",
   "specification": {
-    "sha256": "adff0ed189dda15b11eb384765f4fd5a6d5d6e31332645bd1fadbd17473e2f83",
-    "bytes": 2986
+    "sha256": "178adb03ce25355ca877947c4af279c1b34f83304a79d8339b9f2fbbfe022776",
+    "bytes": 2909
   },
   "artifact": {
-    "sha256": "f433b8d9d6f80ba8e78d4d94d2b3602aaaeea920107c412baecefb23b353b439",
-    "bytes": 936110
+    "sha256": "b84a6a6b4dfdb990a70cd5e85cde9c9ab7ddadc1d002b94ed088ec20df7ee7e9",
+    "bytes": 936068
   }
 }

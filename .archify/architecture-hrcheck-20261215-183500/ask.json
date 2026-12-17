@@ -55,7 +55,7 @@
    "id": "ground",
    "type": "security",
    "label": "Grounding",
-   "sublabel": "quote + HHEM"
+   "sublabel": "quote match"
   }
  ],
  "segments": [
@@ -117,7 +117,7 @@
    "from": "agent",
    "to": "retriever",
    "y": 280,
-   "label": "search(query, profile)"
+   "label": "search(query)"
   },
   {
    "id": "embq",
@@ -140,7 +140,7 @@
    "to": "pg",
    "y": 364,
    "label": "hybrid SQL",
-   "note": "vector + FTS, RRF, country + group filter"
+   "note": "vector + FTS, fused with RRF"
   },
   {
    "id": "top20",
@@ -196,7 +196,7 @@
    "y": 616,
    "label": "verify each sentence",
    "variant": "security",
-   "note": "drop if quote not found or HHEM says unsupported"
+   "note": "drop if the quote is not in the cited chunk"
   },
   {
    "id": "kept",
@@ -219,7 +219,7 @@
    "from": "api",
    "to": "ui",
    "y": 728,
-   "label": "show + highlight policy",
+   "label": "show answer + citations",
    "variant": "return"
   }
  ],
@@ -228,8 +228,7 @@
    "dot": "emerald",
    "title": "Agent budget",
    "items": [
-    "At most 4 LLM calls per question",
-    "The agent may call get_section for more context before drafting"
+    "At most 4 LLM calls per question"
    ]
   },
   {
@@ -237,7 +236,7 @@
    "title": "Who decides",
    "items": [
     "The LLM only drafts",
-    "Plain code (quote match + HHEM) decides what the user sees",
+    "Plain code (quote match) decides what the user sees",
     "No surviving sentence \u2192 'not covered in your HR policies'",
     "Every answer ends with 'for your case, contact HR'"
    ]
