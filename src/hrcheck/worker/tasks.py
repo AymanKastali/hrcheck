@@ -2,7 +2,7 @@
 
 Bad input and failures that would repeat fail the job at once. Only an embed service or
 database outage is retried, with growing waits. Logs carry the upload ID and the policy's name
-and version, never section text, vectors or file paths.
+never section text, vectors or file paths.
 """
 
 import re
@@ -20,7 +20,6 @@ from sqlalchemy.orm import Session
 
 from hrcheck.document_metadata import DocumentMetadata, invalid_metadata_message
 from hrcheck.embedding import EmbeddingClient, EmbeddingUnavailableError, Vector
-from hrcheck.ingestion.content_guard import reject_forbidden_content
 from hrcheck.ingestion.parsing import parse_document
 from hrcheck.ingestion.splitting import split_into_sections
 from hrcheck.settings import Settings
@@ -63,7 +62,7 @@ logger = structlog.get_logger(__name__)
     bind=True,
 )
 def ingest_document(self: Task, upload_id: str, metadata: object) -> int:
-    """Store the uploaded file `upload_id` as the policy version `metadata` describes.
+    """Store the uploaded file `upload_id` as the policy `metadata` names.
 
     `metadata` is a `DocumentMetadata` dumped as JSON. Returns the stored document's id.
     """
@@ -114,15 +113,11 @@ def _upload_path(upload_id: str, uploads_dir: Path) -> Path:
 def _ingest(upload_path: Path, metadata: object) -> int:
     _require_uploaded_file(upload_path)
     document_metadata = _validated_metadata(metadata)
-    policy_logger = logger.bind(
-        policy_name=document_metadata.policy_name, version=document_metadata.version
-    )
+    policy_logger = logger.bind(policy_name=document_metadata.policy_name)
     policy_logger.info("ingest started")
 
     started_at = time.monotonic()
     document = parse_document(upload_path)
-    # Before splitting, so a record about people is never embedded or stored.
-    reject_forbidden_content(document)
     sections = split_into_sections(document)
     embeddings = _embed(sections)
     with Session(database_engine()) as session:

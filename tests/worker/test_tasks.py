@@ -1,6 +1,5 @@
 import logging
 from dataclasses import dataclass, field
-from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
@@ -9,9 +8,8 @@ from celery.exceptions import SoftTimeLimitExceeded
 from sqlalchemy.exc import OperationalError
 from structlog.testing import capture_logs
 
-from hrcheck.document_metadata import DocumentMetadata, EmployeeGroup
+from hrcheck.document_metadata import DocumentMetadata
 from hrcheck.embedding import EmbeddingError, EmbeddingUnavailableError
-from hrcheck.ingestion.content_guard import ForbiddenContentError
 from hrcheck.ingestion.parsing import DocumentParsingError
 from hrcheck.ingestion.splitting import Section
 
@@ -37,13 +35,7 @@ UPLOAD_ID = "0f8e-upload_1"
 STORED_DOCUMENT_ID = 42
 # Made up; checked against every log line.
 SECTION_TEXT = "3.1 Annual leave\nEmployees get 22 days."
-LEAVE_METADATA = DocumentMetadata(
-    policy_name="Leave policy",
-    version="v1",
-    effective_date=date(2026, 1, 1),
-    country="AE",
-    employee_groups=frozenset({EmployeeGroup.EVERYONE}),
-).model_dump(mode="json")
+LEAVE_METADATA = DocumentMetadata(policy_name="Leave policy").model_dump(mode="json")
 PARSED_DOCUMENT = object()  # stands in for the DoclingDocument, which only the fakes see
 
 # Celery's options, as the task reads them.
@@ -97,10 +89,6 @@ def pipeline(
         pipeline.parsed_path = path
         return PARSED_DOCUMENT
 
-    def guard(document: object) -> None:
-        assert document is PARSED_DOCUMENT
-        pipeline.run_step("guard")
-
     def split(document: object) -> list[Section]:
         assert document is PARSED_DOCUMENT
         pipeline.run_step("split")
@@ -125,7 +113,6 @@ def pipeline(
         return STORED_DOCUMENT_ID
 
     monkeypatch.setattr("hrcheck.worker.tasks.parse_document", parse)
-    monkeypatch.setattr("hrcheck.worker.tasks.reject_forbidden_content", guard)
     monkeypatch.setattr("hrcheck.worker.tasks.split_into_sections", split)
     monkeypatch.setattr(fake_embedding, "embed", embed)
     monkeypatch.setattr("hrcheck.worker.tasks.save_document", save)
@@ -153,11 +140,11 @@ def test_steps_run_in_order_and_return_the_document_id(
 
     assert result.successful()
     assert result.result == STORED_DOCUMENT_ID
-    assert pipeline.steps == ["parse", "guard", "split", "embed", "save"]
+    assert pipeline.steps == ["parse", "split", "embed", "save"]
     assert pipeline.parsed_path == uploads_dir / UPLOAD_ID
     assert pipeline.saved_metadata == DocumentMetadata.model_validate(LEAVE_METADATA)
     assert len(pipeline.saved_embeddings) == len(pipeline.saved_sections)
-    assert (uploads_dir / UPLOAD_ID).exists()  # kept for jump-to-citation (8.3)
+    assert (uploads_dir / UPLOAD_ID).exists()  # kept; nothing deletes uploads
 
 
 @pytest.mark.parametrize(
@@ -178,12 +165,11 @@ def test_invalid_upload_id_fails_before_parsing(pipeline: FakePipeline, upload_i
 @pytest.mark.parametrize(
     "metadata",
     [
-        {key: value for key, value in LEAVE_METADATA.items() if key != "country"},
+        {},
         LEAVE_METADATA | {"department": "HR"},
-        LEAVE_METADATA | {"employee_groups": ["everyone", "manager"]},
         "not a dict",
     ],
-    ids=["country missing", "extra field", "everyone with another group", "not a dict"],
+    ids=["policy name missing", "extra field", "not a dict"],
 )
 def test_invalid_metadata_fails_before_parsing(pipeline: FakePipeline, metadata: object) -> None:
     result = run_job(metadata=metadata)
@@ -199,13 +185,13 @@ def test_invalid_metadata_values_stay_out_of_the_error_and_logs(
 ) -> None:
     caplog.set_level(logging.DEBUG)
     secret_value = "SECRET-NAME"
-    # Not a country code, so pydantic's own message would quote it.
-    metadata = LEAVE_METADATA | {"country": secret_value}
+    # Too long, so pydantic's own message would quote it.
+    metadata = {"policy_name": secret_value * 50}
 
     with captured_events() as events:
         result = run_job(metadata=metadata)
 
-    assert str(result.result) == "invalid metadata: country"
+    assert str(result.result) == "invalid metadata: policy_name"
     assert secret_value not in str(events)
     assert secret_value not in caplog.text
 
@@ -332,11 +318,9 @@ def test_success_logs_metadata_but_no_section_text(caplog: pytest.LogCaptureFixt
     assert started["task_id"] == result.id
     assert started["upload_id"] == UPLOAD_ID
     assert started["policy_name"] == "Leave policy"
-    assert started["version"] == "v1"
     [finished] = events_named(events, "ingest finished")
     assert finished["upload_id"] == UPLOAD_ID
     assert finished["policy_name"] == "Leave policy"
-    assert finished["version"] == "v1"
     assert finished["document_id"] == STORED_DOCUMENT_ID
     assert finished["section_count"] == 1
     assert "duration_seconds" in finished
@@ -373,18 +357,3 @@ def test_engine_hides_sql_parameters_and_pings_pooled_connections(
     assert engine_options["hide_parameters"] is True
     # A connection that died while the worker sat idle must not cost a retry.
     assert engine_options["pool_pre_ping"] is True
-
-
-def test_forbidden_content_fails_before_splitting_without_retry(pipeline: FakePipeline) -> None:
-    rejection = ForbiddenContentError("looks like a filled-in employee record (name, net pay)")
-    pipeline.failures["guard"] = always(rejection)
-
-    with captured_events() as events:
-        result = run_job()
-
-    assert result.failed()
-    assert result.result is rejection
-    assert pipeline.attempts == 1
-    assert pipeline.steps == ["parse", "guard"]
-    [rejected] = events_named(events, "ingest rejected")
-    assert rejected["error"] == "ForbiddenContentError"

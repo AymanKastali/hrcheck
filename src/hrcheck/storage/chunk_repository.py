@@ -1,4 +1,4 @@
-"""Stores one policy version and its chunks, replacing an earlier save of that version."""
+"""Stores one policy document and its chunks, replacing an earlier save under the same name."""
 
 from typing import TYPE_CHECKING, Protocol
 
@@ -37,7 +37,7 @@ def save_document(
     sections: Sequence[SectionToStore],
     embeddings: Sequence[list[float]],
 ) -> int:
-    """Stores the version in one transaction and returns its document id, which a replace keeps.
+    """Stores the document in one transaction and returns its id, which a replace keeps.
 
     `embeddings[i]` is the vector of `sections[i]`. The session must have no transaction open;
     this commits on success and rolls back, then re-raises, on any error.
@@ -50,14 +50,13 @@ def save_document(
         "document saved",
         document_id=document_id,
         policy_name=metadata.policy_name,
-        version=metadata.version,
         chunk_count=len(sections),
     )
     return document_id
 
 
 def _check_inputs(sections: Sequence[SectionToStore], embeddings: Sequence[list[float]]) -> None:
-    # An empty version cannot be found by search, and replacing a good one with it would lose it.
+    # An empty document cannot be found by search, and replacing a good one with it would lose it.
     if not sections:
         message = "a document needs at least one section"
         raise ValueError(message)
@@ -67,25 +66,15 @@ def _check_inputs(sections: Sequence[SectionToStore], embeddings: Sequence[list[
 
 
 def _upsert_document(session: Session, metadata: DocumentMetadata) -> int:
-    # The upsert locks the row, so a concurrent save of the same version waits for this one.
-    new_document = postgresql.insert(Document).values(
-        policy_name=metadata.policy_name,
-        version=metadata.version,
-        effective_date=metadata.effective_date,
-        country=str(metadata.country),
-        # Sorted, so the same groups always give the same row.
-        employee_groups=sorted(group.value for group in metadata.employee_groups),
+    # The upsert locks the row, so a concurrent save of the same policy waits for this one.
+    replacing_existing_policy = (
+        postgresql.insert(Document)
+        .values(policy_name=metadata.policy_name)
+        .on_conflict_do_update(
+            index_elements=[Document.policy_name], set_={"ingested_at": func.now()}
+        )
     )
-    replacing_existing_version = new_document.on_conflict_do_update(
-        index_elements=[Document.policy_name, Document.version],
-        set_={
-            "effective_date": new_document.excluded.effective_date,
-            "country": new_document.excluded.country,
-            "employee_groups": new_document.excluded.employee_groups,
-            "ingested_at": func.now(),
-        },
-    )
-    return session.scalars(replacing_existing_version.returning(Document.id)).one()
+    return session.scalars(replacing_existing_policy.returning(Document.id)).one()
 
 
 def _replace_chunks(
