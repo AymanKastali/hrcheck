@@ -20,7 +20,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 - [x] 1.4 Settings module (pydantic-settings): service URLs and answer model read from env; `.env.example`
 - [x] 1.5 SQLAlchemy 2.0 models for documents and chunks (pgvector column, full-text column, tag columns) + Alembic setup (#9)
 - [x] 1.6 `migrate` service that runs `alembic upgrade head` once; other app services wait on it (each adds the `depends_on` when it lands: 2.7, 4.7, 8.1)
-- [ ] 1.7 `make up` / `make down` and a smoke test that every service reports healthy
+- [x] 1.7 `make up` / `make down` and a smoke test that every service reports healthy (#19)
 
 ## 2. Ingestion
 
@@ -91,6 +91,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 
 Newest first. One line per merged PR: date, task ID, what landed, PR.
 
+- 2026-12-17: 1.7 `make up` (`docker compose up --build --detach --wait`, fails unless every service is healthy and `migrate` exits 0) and `make down` (keeps volumes); `worker` health check pings its own node over Redis; a compose test requires a health check on every long-running service. Not yet checked by hand: worker unhealthy when Redis stops, volumes kept after `make down` (#19)
 - 2026-12-17: 2.7 Celery app and `ingest_document` task: parse → forbidden-content guard → split → embed → save; only embed outages and database errors retried (3×, 60/120/240 s); upload IDs validated; logs carry task and upload IDs, never text or paths; a bad setting stops the app instead of a default broker; Compose `worker` with `uploads` and `worker-models` volumes (#17)
 - 2026-12-17: 2.4 forbidden-content guard `reject_forbidden_content`: rejects people tables with pay or personal data and filled-in employee records (two labels, one value with a digit); salary bands, blank forms and payslip explanations pass; no document text in errors or logs; payroll, payslip and salary-band fixtures (#16)
 - 2026-12-16: 2.6 chunk repository: `save_document` stores a version and its chunks in one transaction; re-saving a `(policy_name, version)` keeps its id and replaces its chunks; chunk pages nullable for DOCX; no text or vectors in logs (#15)
