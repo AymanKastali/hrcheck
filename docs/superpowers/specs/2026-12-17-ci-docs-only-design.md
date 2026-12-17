@@ -13,8 +13,8 @@ A pull request whose changed files are all Markdown (`*.md`) or under `docs/` ru
 ## What gets built
 
 - **`.github/workflows/ci.yml`**:
-  - `actions/checkout` with `fetch-depth: 0`, so the PR's base commit is present.
-  - On `pull_request` only, a step lists the files changed between the PR's base commit and the merge commit and sets `docs_only=true` when every one matches `\.md$` or `^docs/`.
+  - `actions/checkout` with `fetch-depth: 2`: the merge commit and its first parent.
+  - On `pull_request` only, a step lists the files changed between the merge commit and its first parent (`--no-renames`, so a move lists both paths) and sets `docs_only=true` only when the list is non-empty and every file matches `\.md$` or `^docs/`. A failed diff fails the step.
   - `make lint` gets `SKIP: pytest,docker-build` when `docs_only` is true (prek honors `SKIP`, like pre-commit), empty otherwise.
 
 ## How it is checked
@@ -30,5 +30,5 @@ A pull request whose changed files are all Markdown (`*.md`) or under `docs/` ru
 
 ## Decisions
 
-- Doc patterns are `*.md` anywhere and `docs/`. A Markdown file never feeds the tests or the image (the image copies `pyproject.toml`, `uv.lock` and `src/` only).
+- Doc patterns are `*.md` anywhere and `docs/`. The image copies the whole repo, but the only Markdown that feeds a build is README.md (package metadata), and CI's `uv sync` still builds the project, so a broken README is still caught.
 - Pushes to `main` always run everything, so `main` is fully checked after every merge.

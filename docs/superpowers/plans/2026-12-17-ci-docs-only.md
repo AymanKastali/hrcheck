@@ -9,7 +9,7 @@
 **Files:** Modify `.github/workflows/ci.yml`
 
 - [ ] **Step 1:** Confirm prek honors `SKIP` locally (`SKIP=pytest,docker-build uv run prek run --all-files`).
-- [ ] **Step 2:** `fetch-depth: 0` on checkout; a `pull_request`-only step that sets `docs_only` from `git diff --name-only "$BASE_SHA" HEAD`; `SKIP` on `make lint` from it.
+- [ ] **Step 2:** `fetch-depth: 2` on checkout; a `pull_request`-only step that sets `docs_only` from `git diff --name-only --no-renames HEAD^1 HEAD`, failing closed; `SKIP` on `make lint` from it.
 - [ ] **Step 3:** `make lint` passes (actionlint included).
 
 ### Task 2: Finish
