@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 import pytest
 from docling_core.types.doc import (
     BoundingBox,
+    DocItemLabel,
     DoclingDocument,
     ProvenanceItem,
     TableCell,
@@ -73,6 +74,22 @@ def _a_table_document(
         for column_index, text in enumerate(row)
     ]
     return a_document_with_table(cells, rows=len(rows), columns=len(rows[0]), page=page)
+
+
+def a_document_with_texts(*texts: str) -> DoclingDocument:
+    return with_texts_added(DoclingDocument(name="policy"), *texts)
+
+
+def with_texts_added(document: DoclingDocument, *texts: str) -> DoclingDocument:
+    for text in texts:
+        document.add_text(label=DocItemLabel.TEXT, text=text)
+    return document
+
+
+def rejection_message(document: DoclingDocument) -> str:
+    with pytest.raises(ForbiddenContentError) as rejection:
+        reject_forbidden_content(document)
+    return str(rejection.value)
 
 
 def test_forbidden_content_error_is_a_value_error() -> None:
@@ -169,3 +186,98 @@ def test_document_is_not_changed() -> None:
         reject_forbidden_content(document)
 
     assert document.model_dump() == before
+
+
+SECTION_5_POINTER = "Salary: see section 5"
+
+
+def test_one_filled_label_passes() -> None:
+    reject_forbidden_content(a_document_with_texts(SECTION_5_POINTER))
+
+
+def test_two_filled_labels_are_rejected() -> None:
+    document = a_document_with_texts("Employee name: Jane Doe", "Net pay: 3,412.00")
+
+    assert rejection_message(document) == (
+        "looks like a filled-in employee record (employee name, net pay)"
+    )
+
+
+def test_two_labels_in_one_text_item_are_rejected() -> None:
+    document = a_document_with_texts("Employee name: Jane Doe Employee ID: 4471")
+
+    assert rejection_message(document) == (
+        "looks like a filled-in employee record (employee name, employee id)"
+    )
+
+
+def test_single_row_label_value_table_is_rejected() -> None:
+    document = a_table_with_marked_header(("Employee name", "Jane Doe", "Net pay", "3,412.00"))
+
+    assert rejection_message(document) == (
+        "looks like a filled-in employee record (employee name, net pay)"
+    )
+
+
+def test_label_value_rows_below_the_header_are_read() -> None:
+    document = a_table(
+        ("Pay period", "March 2026"), ("Gross pay", "4,200.00"), ("Net pay", "3,412.00")
+    )
+
+    assert (
+        rejection_message(document) == "looks like a filled-in employee record (gross pay, net pay)"
+    )
+
+
+def test_blank_labels_pass() -> None:
+    reject_forbidden_content(a_document_with_texts("Employee name: ________ Employee ID: ____"))
+    reject_forbidden_content(a_table(("Net pay", "", "Base salary", ".....")))
+
+
+def test_text_not_starting_with_a_label_counts_for_nothing() -> None:
+    reject_forbidden_content(
+        a_document_with_texts("Please state your salary: 3,000", "Net pay: 3,412.00")
+    )
+
+
+def test_blank_table_form_header_is_not_read_as_labels() -> None:
+    form = a_table(("Employee name", "Date", "Hours", "Pay"), ("", "", "", ""), ("", "", "", ""))
+
+    reject_forbidden_content(with_texts_added(form, SECTION_5_POINTER))
+
+
+def test_contacts_table_header_is_not_read_as_labels() -> None:
+    contacts = a_table(
+        ("Name", "Role"), ("Jane Doe", "HR manager"), ("John Roe", "Payroll officer")
+    )
+
+    reject_forbidden_content(with_texts_added(contacts, SECTION_5_POINTER))
+
+
+def test_label_spelling_variants_match() -> None:
+    document = a_document_with_texts("EMPLOYEE NO.: 4471", "Net pay (EUR): 3,412.00")
+
+    assert rejection_message(document) == (
+        "looks like a filled-in employee record (employee no, net pay)"
+    )
+
+
+def test_repeated_label_counts_once() -> None:
+    reject_forbidden_content(a_document_with_texts("Name: Jane Doe", "Name: John Roe"))
+
+
+def test_label_in_last_column_has_no_value() -> None:
+    notes = a_table(("Notes", "Employee name"))
+
+    reject_forbidden_content(with_texts_added(notes, "Net pay: 3,412.00"))
+
+
+def test_record_rejection_is_logged_without_document_text() -> None:
+    document = a_document_with_texts("Employee name: Jane Doe", "Net pay: 3,412.00")
+
+    with capture_logs() as events, pytest.raises(ForbiddenContentError):
+        reject_forbidden_content(document)
+
+    assert events == [
+        {"event": "document rejected", "log_level": "warning", "rule": "filled_in_record"}
+    ]

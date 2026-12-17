@@ -8,9 +8,12 @@ import re
 from typing import TYPE_CHECKING, NoReturn
 
 import structlog
+from docling_core.types.doc import TableItem, TextItem
 
 if TYPE_CHECKING:
-    from docling_core.types.doc import DoclingDocument, TableCell, TableItem
+    from collections.abc import Iterator
+
+    from docling_core.types.doc import DoclingDocument, TableCell
 
 PERSON_COLUMN_HEADERS = frozenset(
     {
@@ -44,12 +47,43 @@ PERSONAL_DATA_COLUMN_TERMS = (
     "iban",
     "bank account",
 )
+RECORD_LABELS = frozenset(
+    {
+        "name",
+        "full name",
+        "employee name",
+        "employee id",
+        "employee no",
+        "employee number",
+        "staff number",
+        "date of birth",
+        "national id",
+        "social security number",
+        "iban",
+        "bank account",
+        "gross pay",
+        "net pay",
+        "base salary",
+        "salary",
+    }
+)
+MIN_FILLED_RECORD_LABELS = 2
 PEOPLE_TABLE_RULE = "people_table"
+FILLED_IN_RECORD_RULE = "filled_in_record"
 REJECTION_PREFIX = "looks like a record about individual employees"
 
 TRAILING_PARENTHETICAL = re.compile(r"\s*\([^)]*\)\s*$")
 PUNCTUATION_AND_UNDERSCORES = re.compile(r"[\W_]+")
 PLACEHOLDER_ONLY = re.compile(r"[_.\-\s]*")
+# Longest labels first, so "employee name" is read as one label and not as "name". A label counts
+# only at the start of the text or after whitespace, followed by an optional unit and a colon.
+_LABEL_ALTERNATIVES = "|".join(
+    r"\W+".join(map(re.escape, label.split()))
+    for label in sorted(RECORD_LABELS, key=len, reverse=True)
+)
+RECORD_LABEL_PATTERN = re.compile(
+    rf"(?:^|(?<=\s))(?P<label>{_LABEL_ALTERNATIVES})\W*(?:\([^)]*\)\s*)?:", re.IGNORECASE
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -70,6 +104,13 @@ def reject_forbidden_content(document: DoclingDocument) -> None:
                 f"{REJECTION_PREFIX}: {where} lists people with {', '.join(data_terms)}",
                 page,
             )
+
+    filled_labels = _filled_record_labels(document)
+    if len(filled_labels) >= MIN_FILLED_RECORD_LABELS:
+        _reject(
+            FILLED_IN_RECORD_RULE,
+            f"looks like a filled-in employee record ({', '.join(filled_labels)})",
+        )
 
 
 def _normalised(text: str) -> str:
@@ -151,3 +192,48 @@ def _personal_data_term_of(header_rows: list[list[TableCell]], column: int) -> s
         ),
         None,
     )
+
+
+def _filled_record_labels(document: DoclingDocument) -> list[str]:
+    """The distinct record labels that have a value, in reading order."""
+    filled_labels: dict[str, None] = {}
+    for item, _ in document.iterate_items():
+        if isinstance(item, TableItem):
+            labelled_values = _labelled_values_of_table(item)
+        elif isinstance(item, TextItem):
+            labelled_values = _labelled_values_of_text(item.text)
+        else:
+            continue
+        for label, value in labelled_values:
+            if not _is_blank(value):
+                filled_labels.setdefault(label)
+    return list(filled_labels)
+
+
+def _labelled_values_of_text(text: str) -> Iterator[tuple[str, str]]:
+    """The (label, value) pairs of a text that starts with a label; none otherwise."""
+    text = text.strip()
+    labels = list(RECORD_LABEL_PATTERN.finditer(text))
+    starts_with_label = bool(labels) and labels[0].start() == 0
+    if not starts_with_label:
+        return
+    value_ends = [label.start() for label in labels[1:]] + [len(text)]
+    for label, value_end in zip(labels, value_ends, strict=True):
+        yield _normalised(label["label"]), text[label.end() : value_end]
+
+
+def _labelled_values_of_table(table: TableItem) -> Iterator[tuple[str, str]]:
+    """The (label, value) pairs of cells that hold a label next to a value on their right.
+
+    A multi-row table's header row is skipped: its titles ("Employee name | Date") are not labels.
+    """
+    grid = table.data.grid
+    rows = grid[_header_row_count(grid) :] if len(grid) > 1 else grid
+    for row in rows:
+        for position, cell in enumerate(row):
+            if _normalised(cell.text) not in RECORD_LABELS:
+                continue
+            # A cell spanning several columns appears once per column; skip its repeats.
+            value_cell = next((other for other in row[position + 1 :] if other is not cell), None)
+            if value_cell is not None:
+                yield _normalised(cell.text), value_cell.text
