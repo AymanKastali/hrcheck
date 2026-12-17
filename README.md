@@ -41,10 +41,35 @@ make install   # dependencies + git hooks (prek)
 make format    # ruff format + autofix
 make lint      # every pre-commit hook on all files: lint, types, tests, workflows, image (same as CI)
 make test      # pytest
+make test-e2e  # end-to-end tests against the running stack (after make up)
 make image     # build the shared app image
 make up        # start every service, wait until all are healthy (first run pulls ~9 GB of models)
 make down      # stop every service; volumes (database, models, uploads) are kept
+make ingest FILE=leave.pdf METADATA=leave.json  # queue a policy document (stack must be up)
 ```
+
+### Loading a policy document
+
+`make ingest` checks the metadata and the file, stores the file in the `uploads` volume and queues
+it for the worker. It prints the upload and job IDs; follow the job with
+`docker compose logs -f worker`, where it ends with `ingest finished` or `ingest rejected` and the
+reason. Both files must be readable by uid 1000 (the containers' `app` user).
+
+The metadata file says who the policy covers:
+
+```json
+{
+  "policy_name": "Employee handbook",
+  "version": "2026-01",
+  "effective_date": "2026-01-01",
+  "country": "AE",
+  "employee_groups": ["everyone"]
+}
+```
+
+`country` is an ISO 3166 two-letter code. `employee_groups` is `everyone` alone, or any of
+`full_time`, `part_time`, `contractor`, `manager`. Queuing the same `policy_name` and `version`
+again replaces that version.
 
 ## Project layout
 

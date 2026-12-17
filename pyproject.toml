@@ -65,6 +65,9 @@ error-on-warning = true
 [tool.pytest]
 testpaths = ["tests"]
 pythonpath = ["tests"]  # shared test helpers, such as settings_environment
+# End-to-end tests need the full stack, so only `make test-e2e` runs them (a later -m wins).
+addopts = ["-m", "not e2e"]
+markers = ["e2e: needs the full stack from `make up`; run with `make test-e2e`"]
 
 [tool.importlinter]
 root_packages = ["hrcheck"]
