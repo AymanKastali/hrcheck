@@ -27,10 +27,10 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 - [x] 2.1 Document metadata model: policy name, version, effective date, country, employee group (Pydantic) (#8)
 - [x] 2.2 Docling parsing of a text PDF / DOCX into its document tree, OCR off; fixture handbook in `tests/fixtures`
 - [x] 2.3 Section splitter on the Docling tree: section path, page numbers, size limits (under ~900 tokens, see STACK.md TEI settings); unit tests on the fixture (#13)
-- [ ] 2.4 Guard against forbidden content (personnel files, salaries, individual records): reject at upload with a clear error
+- [x] 2.4 Guard against forbidden content (personnel files, salaries, individual records): reject at upload with a clear error (#16)
 - [x] 2.5 Embedding client for the `embed` service, batched, with retries (#14)
 - [x] 2.6 Chunk repository: save a document's chunks with embeddings and tags in one transaction; re-ingesting a version replaces it (#15)
-- [ ] 2.7 Celery app and `ingest_document` task wiring 2.2 → 2.6; `worker` service in Compose with `uploads` volume
+- [x] 2.7 Celery app and `ingest_document` task wiring 2.2 → 2.6; `worker` service in Compose with `uploads` volume (#17)
 - [ ] 2.8 `make ingest FILE=...` (or CLI) to queue a document; end-to-end test on the fixture
 
 ## 3. Hybrid search and reranking
@@ -91,6 +91,8 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 
 Newest first. One line per merged PR: date, task ID, what landed, PR.
 
+- 2026-12-17: 2.7 Celery app and `ingest_document` task: parse → forbidden-content guard → split → embed → save; only embed outages and database errors retried (3×, 60/120/240 s); upload IDs validated; logs carry task and upload IDs, never text or paths; a bad setting stops the app instead of a default broker; Compose `worker` with `uploads` and `worker-models` volumes (#17)
+- 2026-12-17: 2.4 forbidden-content guard `reject_forbidden_content`: rejects people tables with pay or personal data and filled-in employee records (two labels, one value with a digit); salary bands, blank forms and payslip explanations pass; no document text in errors or logs; payroll, payslip and salary-band fixtures (#16)
 - 2026-12-16: 2.6 chunk repository: `save_document` stores a version and its chunks in one transaction; re-saving a `(policy_name, version)` keeps its id and replaces its chunks; chunk pages nullable for DOCX; no text or vectors in logs (#15)
 - 2026-12-16: 2.5 synchronous httpx `EmbeddingClient` for the `embed` service: batches of `EMBED_BATCH_SIZE`, bounded retries with backoff on timeouts, 429 and 5xx, 1024-dim vectors checked, no text in logs; batch size and timeout not yet measured on the real container (#14)
 - 2026-12-16: 2.3 section splitter on Docling's `HybridChunker`: heading path, page range, 800 bge-m3 tokens max, PDF heading depth from numbering, tables as Markdown rows; DOCX sections have no pages (2.6 must make the page columns nullable) (#13)
