@@ -33,22 +33,29 @@ def search_by_vector(
         message = f"limit must be at least 1, got {limit}"
         raise ValueError(message)
     # Cosine distance is the operator the HNSW index is built for, so the index serves this query.
+    # Only the citation columns: a whole Chunk would also load its embedding and search vector.
     nearest_chunks = (
-        select(Chunk, Document.policy_name)
+        select(
+            Chunk.id,
+            Document.policy_name,
+            Chunk.section_path,
+            Chunk.page_start,
+            Chunk.page_end,
+            Chunk.text,
+        )
         .join(Chunk.document)
         .order_by(Chunk.embedding.cosine_distance(query_embedding))
         .limit(limit)
     )
-    rows = session.execute(nearest_chunks)
-    return [_chunk_match_from(chunk, policy_name) for chunk, policy_name in rows]
-
-
-def _chunk_match_from(chunk: Chunk, policy_name: str) -> ChunkMatch:
-    return ChunkMatch(
-        chunk_id=chunk.id,
-        policy_name=policy_name,
-        section_path=tuple(chunk.section_path),
-        page_start=chunk.page_start,
-        page_end=chunk.page_end,
-        text=chunk.text,
-    )
+    citation_rows = session.execute(nearest_chunks)
+    return [
+        ChunkMatch(
+            chunk_id=chunk_id,
+            policy_name=policy_name,
+            section_path=tuple(section_path),
+            page_start=page_start,
+            page_end=page_end,
+            text=text,
+        )
+        for chunk_id, policy_name, section_path, page_start, page_end, text in citation_rows
+    ]
