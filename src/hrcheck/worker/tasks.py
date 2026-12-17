@@ -19,7 +19,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from hrcheck.document_metadata import DocumentMetadata
-from hrcheck.embedding import EmbeddingClient, EmbeddingUnavailableError
+from hrcheck.embedding import EmbeddingClient, EmbeddingUnavailableError, Vector
 from hrcheck.ingestion.parsing import parse_document
 from hrcheck.ingestion.splitting import split_into_sections
 from hrcheck.settings import Settings
@@ -30,6 +30,8 @@ from hrcheck.worker.celery_app import app
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
     from pathlib import Path
+
+    from celery import Task
 
     from hrcheck.ingestion.splitting import Section
 
@@ -57,28 +59,34 @@ logger = structlog.get_logger(__name__)
     time_limit=HARD_TIME_LIMIT_SECONDS,
     acks_late=True,
     ignore_result=True,
+    bind=True,
 )
-def ingest_document(upload_id: str, metadata: dict[str, object]) -> int:
+def ingest_document(self: Task, upload_id: str, metadata: object) -> int:
     """Store the uploaded file `upload_id` as the policy version `metadata` describes.
 
     `metadata` is a `DocumentMetadata` dumped as JSON. Returns the stored document's id.
     """
     uploads_dir = Settings.settings_cached().uploads_dir
-    with _logging_rejections_and_timeouts():
-        upload_path = _upload_path(upload_id, uploads_dir)
-    # Bound only once checked: an invalid ID could hold anything, and is never logged.
-    with (
-        structlog.contextvars.bound_contextvars(upload_id=upload_id),
-        _logging_rejections_and_timeouts(),
-    ):
-        return _ingest(upload_path, metadata)
+    # The task ID ties these lines to Celery's own retry and failure lines.
+    with structlog.contextvars.bound_contextvars(task_id=self.request.id):
+        with _logging_rejections_and_timeouts():
+            upload_path = _upload_path(upload_id, uploads_dir)
+        # Bound only once checked: an invalid ID could hold anything, and is never logged.
+        with (
+            structlog.contextvars.bound_contextvars(upload_id=upload_id),
+            _logging_rejections_and_timeouts(),
+        ):
+            return _ingest(upload_path, metadata)
 
 
 @cache
 def database_engine() -> Engine:
     """The worker process's engine, built on first use, so never shared across a fork."""
     # Hidden parameters: a failed insert would otherwise log chunk text and vectors.
-    return create_engine(database_url(Settings.settings_cached()), hide_parameters=True)
+    # Pre-ping: jobs are rare, so a pooled connection may have died while idle.
+    return create_engine(
+        database_url(Settings.settings_cached()), hide_parameters=True, pool_pre_ping=True
+    )
 
 
 @contextmanager
@@ -102,7 +110,7 @@ def _upload_path(upload_id: str, uploads_dir: Path) -> Path:
     return uploads_dir / upload_id
 
 
-def _ingest(upload_path: Path, metadata: dict[str, object]) -> int:
+def _ingest(upload_path: Path, metadata: object) -> int:
     _require_uploaded_file(upload_path)
     document_metadata = _validated_metadata(metadata)
     policy_logger = logger.bind(
@@ -149,6 +157,6 @@ def _field_location(location: tuple[int | str, ...]) -> str:
     return ".".join(str(part) for part in location) or "(whole payload)"
 
 
-def _embed(sections: Sequence[Section]) -> list[list[float]]:
+def _embed(sections: Sequence[Section]) -> list[Vector]:
     with EmbeddingClient.from_settings(Settings.settings_cached()) as client:
         return client.embed([section.text for section in sections])

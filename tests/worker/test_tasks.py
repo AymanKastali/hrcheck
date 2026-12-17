@@ -221,7 +221,7 @@ def test_missing_upload_fails_without_retry(pipeline: FakePipeline, uploads_dir:
     ],
     ids=["unreadable file", "no sections", "embed request refused", "unexpected error"],
 )
-def test_failures_that_would_repeat_are_not_retried(
+def test_only_transient_failures_are_retried(
     pipeline: FakePipeline, step: str, error: Exception
 ) -> None:
     pipeline.failures[step] = always(error)
@@ -308,6 +308,7 @@ def test_invalid_upload_id_is_rejected_without_logging_it() -> None:
 
     [rejected] = events_named(events, "ingest rejected")
     assert "upload_id" not in rejected
+    assert "task_id" in rejected
 
 
 @pytest.mark.usefixtures("pipeline")
@@ -315,9 +316,10 @@ def test_success_logs_metadata_but_no_section_text(caplog: pytest.LogCaptureFixt
     caplog.set_level(logging.DEBUG)
 
     with captured_events() as events:
-        run_job()
+        result = run_job()
 
     [started] = events_named(events, "ingest started")
+    assert started["task_id"] == result.id
     assert started["upload_id"] == UPLOAD_ID
     assert started["policy_name"] == "Leave policy"
     assert started["version"] == "v1"
@@ -344,6 +346,20 @@ def test_task_options_match_the_retry_and_delivery_policy() -> None:
     assert ingest_document.ignore_result is True
 
 
-def test_engine_hides_sql_parameters() -> None:
+def test_engine_hides_sql_parameters_and_pings_pooled_connections(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine_options: dict[str, object] = {}
+    monkeypatch.setattr(
+        "hrcheck.worker.tasks.create_engine", lambda _url, **options: engine_options.update(options)
+    )
+    database_engine.cache_clear()
+    try:
+        database_engine()
+    finally:
+        database_engine.cache_clear()
+
     # A failed insert must not log chunk text or vectors.
-    assert database_engine().hide_parameters is True
+    assert engine_options["hide_parameters"] is True
+    # A connection that died while the worker sat idle must not cost a retry.
+    assert engine_options["pool_pre_ping"] is True

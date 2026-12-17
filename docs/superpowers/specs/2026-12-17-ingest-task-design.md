@@ -78,7 +78,7 @@ A queued `ingest_document` job turns one uploaded policy file into a stored docu
   - `EmbeddingUnavailableError` and `OperationalError` trigger a retry; other `EmbeddingError`s do not;
   - a soft time limit is logged and fails the job;
   - logs carry no section text.
-- **One integration test**: the real fixture handbook (`tests/fixtures/handbook.pdf`), real parsing and splitting, a fake embedding client returning 1024-dim vectors, and the testcontainers Postgres from `tests/storage/conftest.py`. The stored document and chunks match the fixture. The real `embed` service runs in 2.8's end-to-end test.
+- **One integration test**: the real fixture handbook (`tests/fixtures/handbook.pdf`), real parsing and splitting, a fake embedding client returning 1024-dim vectors, and the testcontainers Postgres from `tests/conftest.py`. The stored document and chunks match the fixture. The real `embed` service runs in 2.8's end-to-end test.
 - **Compose test**: the `worker` depends on `migrate` completing, mounts `uploads`, and publishes no port. The existing no-ports test still passes.
 - **Startup test**: importing `celery_app` with an empty environment does not raise. Starting the worker validates `Settings`.
 
