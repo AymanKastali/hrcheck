@@ -39,7 +39,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 - [x] 3.1 Vector search query (pgvector, top-k)
 - [x] 3.2 Keyword search query (Postgres full-text)
 - [x] 3.3 Reciprocal Rank Fusion of both result lists (pure function, unit-tested)
-- [ ] 3.4 Reranked retriever: rerank client for the `rerank` service (top 20 → keep 6) and `PolicyRetriever(BaseRetriever)` combining 3.1–3.3 and the reranker, returning LangChain `Document`s with citation metadata
+- [x] 3.4 Reranked retriever: rerank client for the `rerank` service (top 20 → keep 6) and `PolicyRetriever(BaseRetriever)` combining 3.1–3.3 and the reranker, returning LangChain `Document`s with citation metadata
 
 ## 4. Grounding with refusals
 
@@ -66,6 +66,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 
 Newest first. One line per merged PR: date, task ID, what landed, PR.
 
+- 2026-12-18: 3.4 `PolicyRetriever(BaseRetriever)` in `retriever/policy_retriever.py`: embeds the question, runs vector and keyword search (20 each) in one short-lived session, fuses by rank, reranks the top `RERANK_CANDIDATE_COUNT` with the new `RerankClient` (`retriever/reranking.py`, one attempt, no retries, every failure a `RerankError`) and keeps 6 as LangChain `Document`s (`id` = chunk ID; metadata chunk ID, policy name, section path, pages as plain JSON types); a failed rerank falls back to the fused order with a warning; embed and database errors propagate; no question or text in logs or errors; new settings `RERANK_TIMEOUT_SECONDS` (default 15) and `RERANK_CANDIDATE_COUNT` (1–32, default 20); `langchain-core` added
 - 2026-12-18: 3.3 `fuse_by_reciprocal_rank(*ranked_lists)` in the new `retriever/rank_fusion.py`: pure function, each chunk scores `1 / (60 + rank)` per list (rank from 1), summed; every distinct chunk once, best first, ties by chunk ID; no limit (3.5 takes the top 20); pytest moved from the commit hook to a pre-push hook and the image build out of the hooks into its own CI step (`make image`); `make lint` runs both hook stages; rerun `make install` for the push hook. CI builds the image in its own job beside `make lint`, with layers cached in GitHub Actions; tests share one Postgres container per run instead of one per module (suite 52 s → 41 s locally); remaining tasks regrouped into moderate ones (3.4–8.1, 15 → 7)
 - 2026-12-18: 3.2 `search_by_keywords(session, question, *, limit)` in `storage/chunk_search.py` returns up to `limit` `ChunkMatch`es whose text shares any stemmed word with the question (`plainto_tsquery` with `&` swapped for `|`), best `ts_rank` first, ties by chunk ID; stop-word-only questions return `[]`; the `english` config is named once (`TEXT_SEARCH_CONFIG`) for the column and the query; clean-code review now runs as `/clean-code:review <src files> --fix` before the merge
 - 2026-12-17: 3.1 `search_by_vector(session, query_embedding, *, limit)` in `storage/chunk_search.py` returns up to `limit` `ChunkMatch`es (chunk ID, policy name, section path, pages, text) across all documents, nearest first by cosine distance (the HNSW index's operator); read-only, uses the caller's session

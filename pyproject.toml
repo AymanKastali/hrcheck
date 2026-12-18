@@ -12,6 +12,7 @@ dependencies = [
     "celery[redis]>=5.7.0",
     "docling>=2.159.0",
     "httpx>=0.29.0",
+    "langchain-core>=1.9.5",
     "pgvector>=0.5.1",
     "psycopg[binary]>=3.3.10",
     "pydantic-settings>=2.16.4",
@@ -48,7 +49,7 @@ ignore = ["D", "COM812", "ISC001", "CPY"]
 
 [tool.ruff.lint.flake8-type-checking]
 # Pydantic and SQLAlchemy read annotations at runtime; their imports cannot move under TYPE_CHECKING.
-runtime-evaluated-base-classes = ["pydantic.BaseModel", "hrcheck.storage.models.Base"]
+runtime-evaluated-base-classes = ["pydantic.BaseModel", "hrcheck.storage.models.Base", "langchain_core.retrievers.BaseRetriever"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "INP001"]  # S105: tests use fake passwords
