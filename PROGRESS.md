@@ -3,7 +3,7 @@
 Tracks where hrcheck is against the [build order in STACK.md §8](STACK.md#8-build-order).
 
 **One task = one PR.** Name the task ID in the PR title (e.g. `2.3 Section splitter`), tick it and add a line to the log in a commit on the task's own branch, before the PR is merged.
-If a task turns out too big for one reviewable PR, split it here first.
+**Task size:** one working feature with its tests, usually 2–4 source modules, reviewable in one sitting (a few hundred changed lines). Not a single function (3.1–3.3 were too small), not a whole section. If a task outgrows one PR, split it here first.
 
 Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracked in [STACK.md §7](STACK.md#7-week-1-checks); run them as soon as step 1 is up.
 
@@ -19,7 +19,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 - [x] 1.3 `embed` and `rerank` TEI services with `hf-cache` volume and health checks (#5)
 - [x] 1.4 Settings module (pydantic-settings): service URLs and answer model read from env; `.env.example`
 - [x] 1.5 SQLAlchemy 2.0 models for documents and chunks (pgvector column, full-text column, tag columns) + Alembic setup (#9)
-- [x] 1.6 `migrate` service that runs `alembic upgrade head` once; other app services wait on it (each adds the `depends_on` when it lands: 2.7, 4.4, 7.1)
+- [x] 1.6 `migrate` service that runs `alembic upgrade head` once; other app services wait on it (each adds the `depends_on` when it lands: 2.7, 4.2, 7.1)
 - [x] 1.7 `make up` / `make down` and a smoke test that every service reports healthy (#19)
 
 ## 2. Ingestion
@@ -39,42 +39,34 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 - [x] 3.1 Vector search query (pgvector, top-k)
 - [x] 3.2 Keyword search query (Postgres full-text)
 - [x] 3.3 Reciprocal Rank Fusion of both result lists (pure function, unit-tested)
-- [ ] 3.4 Rerank client for the `rerank` service: top 20 → keep 6
-- [ ] 3.5 `PolicyRetriever(BaseRetriever)` combining 3.1–3.4, returning LangChain `Document`s with citation metadata
+- [ ] 3.4 Reranked retriever: rerank client for the `rerank` service (top 20 → keep 6) and `PolicyRetriever(BaseRetriever)` combining 3.1–3.3 and the reranker, returning LangChain `Document`s with citation metadata
 
 ## 4. Grounding with refusals
 
-- [ ] 4.1 Pydantic answer schema: sentences, each with chunk ID and exact quote
-- [ ] 4.2 `ChatOllama` + `with_structured_output()` answer call with the grounding prompt
-- [ ] 4.3 Quote match: whitespace-normalized exact match against the cited chunk; drop failing sentences; refuse with "not covered in your HR policies" when nothing survives; append "for your specific case, contact HR"
-- [ ] 4.4 FastAPI `api` service: `POST /ask` returning cited sentences or a refusal; Compose service bound to `127.0.0.1:8000`
+- [ ] 4.1 Grounded answer: Pydantic answer schema (sentences, each with chunk ID and exact quote); `ChatOllama` + `with_structured_output()` call with the grounding prompt; quote match (whitespace-normalized exact match against the cited chunk) drops failing sentences, refuses with "not covered in your HR policies" when nothing survives, appends "for your specific case, contact HR"
+- [ ] 4.2 FastAPI `api` service: `POST /ask` returning cited sentences or a refusal; Compose service bound to `127.0.0.1:8000`
 
 ## 5. Question set and evals
 
-- [ ] 5.1 ~30 HR questions on the fixture handbook with expected sections, including ones that must be refused (YAML in `evals/`)
-- [ ] 5.2 Citation-correctness and refusal metrics as pytest tests against the running stack (`e2e` marker); record the results
+- [ ] 5.1 ~30 HR questions on the fixture handbook with expected sections, including ones that must be refused (YAML in `evals/`), and citation-correctness and refusal metrics as pytest tests against the running stack (`e2e` marker); record the results
 
 ## 6. LangGraph agent loop
 
-- [ ] 6.1 `search_policies` as a LangChain `@tool`
-- [ ] 6.2 LangGraph graph: retrieve → answer → ground, with `ToolNode`, capped at 4 LLM calls per question
-- [ ] 6.3 Switch `POST /ask` to the agent; evals must not regress
+- [ ] 6.1 LangGraph agent: `search_policies` as a LangChain `@tool`; graph retrieve → answer → ground with `ToolNode`, capped at 4 LLM calls per question; `POST /ask` switched to it; evals must not regress
 
 ## 7. Streamlit UI
 
-- [ ] 7.1 `ui` service: question box calling the API, answers with per-sentence citations and the refusal state
-- [ ] 7.2 Upload page to queue new documents
+- [ ] 7.1 `ui` service: question box calling the API, answers with per-sentence citations and the refusal state, and an upload page to queue new documents
 
 ## 8. Langfuse tracing
 
-- [ ] 8.1 `langfuse`, `langfuse-worker`, `clickhouse`, `minio` services; Langfuse DB in the shared Postgres, Redis shared
-- [ ] 8.2 Trace the agent run (LangChain callback): LLM calls, retrieval, grounding drops, latency
+- [ ] 8.1 Langfuse: `langfuse`, `langfuse-worker`, `clickhouse`, `minio` services (Langfuse DB in the shared Postgres, Redis shared) and the agent run traced with the LangChain callback: LLM calls, retrieval, grounding drops, latency
 
 ## Log
 
 Newest first. One line per merged PR: date, task ID, what landed, PR.
 
-- 2026-12-18: 3.3 `fuse_by_reciprocal_rank(*ranked_lists)` in the new `retriever/rank_fusion.py`: pure function, each chunk scores `1 / (60 + rank)` per list (rank from 1), summed; every distinct chunk once, best first, ties by chunk ID; no limit (3.5 takes the top 20); pytest moved from the commit hook to a pre-push hook and the image build out of the hooks into its own CI step (`make image`); `make lint` runs both hook stages; rerun `make install` for the push hook. CI builds the image in its own job beside `make lint`, with layers cached in GitHub Actions; tests share one Postgres container per run instead of one per module (suite 52 s → 41 s locally)
+- 2026-12-18: 3.3 `fuse_by_reciprocal_rank(*ranked_lists)` in the new `retriever/rank_fusion.py`: pure function, each chunk scores `1 / (60 + rank)` per list (rank from 1), summed; every distinct chunk once, best first, ties by chunk ID; no limit (3.5 takes the top 20); pytest moved from the commit hook to a pre-push hook and the image build out of the hooks into its own CI step (`make image`); `make lint` runs both hook stages; rerun `make install` for the push hook. CI builds the image in its own job beside `make lint`, with layers cached in GitHub Actions; tests share one Postgres container per run instead of one per module (suite 52 s → 41 s locally); remaining tasks regrouped into moderate ones (3.4–8.1, 15 → 7)
 - 2026-12-18: 3.2 `search_by_keywords(session, question, *, limit)` in `storage/chunk_search.py` returns up to `limit` `ChunkMatch`es whose text shares any stemmed word with the question (`plainto_tsquery` with `&` swapped for `|`), best `ts_rank` first, ties by chunk ID; stop-word-only questions return `[]`; the `english` config is named once (`TEXT_SEARCH_CONFIG`) for the column and the query; clean-code review now runs as `/clean-code:review <src files> --fix` before the merge
 - 2026-12-17: 3.1 `search_by_vector(session, query_embedding, *, limit)` in `storage/chunk_search.py` returns up to `limit` `ChunkMatch`es (chunk ID, policy name, section path, pages, text) across all documents, nearest first by cosine distance (the HNSW index's operator); read-only, uses the caller's session
 - 2026-12-17: 2.9 scope cut to a simple demo: documents carry only `policy_name` (migration keeps the latest-ingested version of each policy), re-ingesting a name replaces it; content guard, its fixtures and `pydantic-extra-types` removed; HHEM, DeepEval, the conflict check, cross-references, jump-to-citation, profile filters and the 150-question set dropped from the plan
