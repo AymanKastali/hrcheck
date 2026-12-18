@@ -10,7 +10,8 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from functools import partial
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Annotated, Any
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Annotated, Any, Final
 
 import structlog
 from fastapi import Depends, FastAPI, Request
@@ -18,8 +19,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy.exc import OperationalError
+from starlette.middleware.base import BaseHTTPMiddleware
 
-from hrcheck.api.services import AskServices
+from hrcheck.api.services import QuestionAnswerer
 from hrcheck.embedding import EmbeddingError
 from hrcheck.grounding.grounded_answer import AnswerGenerationError, GroundedAnswer
 
@@ -50,11 +52,13 @@ class UnavailablePart:
 
 
 # By the error each part raises. OperationalError's message holds the SQL and the server's words.
-UNAVAILABLE_PART_BY_ERROR: dict[type[Exception], UnavailablePart] = {
-    AnswerGenerationError: UnavailablePart("answer_model", message_is_loggable=True),
-    EmbeddingError: UnavailablePart("embed", message_is_loggable=True),
-    OperationalError: UnavailablePart("database", message_is_loggable=False),
-}
+UNAVAILABLE_PART_BY_ERROR: Final[Mapping[type[Exception], UnavailablePart]] = MappingProxyType(
+    {
+        AnswerGenerationError: UnavailablePart("answer_model", message_is_loggable=True),
+        EmbeddingError: UnavailablePart("embed", message_is_loggable=True),
+        OperationalError: UnavailablePart("database", message_is_loggable=False),
+    }
+)
 
 
 class AskRequest(BaseModel):
@@ -73,38 +77,41 @@ class AskRequest(BaseModel):
     ]
 
 
-def create_app(open_services: Callable[[], AbstractContextManager[AskServices]]) -> FastAPI:
-    """The API, which opens its services with `open_services` at startup and closes them at
-    shutdown."""
+def create_app(
+    open_question_answerer: Callable[[], AbstractContextManager[QuestionAnswerer]],
+) -> FastAPI:
+    """The API, which opens its answerer with `open_question_answerer` at startup and closes it
+    at shutdown."""
 
     @asynccontextmanager
-    async def open_services_while_running(running_app: FastAPI) -> AsyncGenerator[None]:
-        with open_services() as services:
-            running_app.state.services = services
+    async def open_answerer_while_running(running_app: FastAPI) -> AsyncGenerator[None]:
+        with open_question_answerer() as question_answerer:
+            running_app.state.question_answerer = question_answerer
             yield
 
-    app = FastAPI(title="hrcheck", lifespan=open_services_while_running)
-    app.post("/ask")(_ask)
-    app.get("/health")(_health)
-    app.middleware("http")(_answer_unexpected_errors_with_500)
+    app = FastAPI(title="hrcheck", lifespan=open_answerer_while_running)
+    app.add_api_route("/ask", _ask, methods=["POST"])
+    app.add_api_route("/health", _health, methods=["GET"])
+    app.add_middleware(BaseHTTPMiddleware, dispatch=_answer_unexpected_errors_with_500)
+    # The decorator form: `add_exception_handler` types every handler as taking any `Exception`.
     app.exception_handler(RequestValidationError)(_answer_validation_errors_without_input)
     for error_class, part in UNAVAILABLE_PART_BY_ERROR.items():
         app.exception_handler(error_class)(partial(_answer_unavailable_with_503, part=part))
     return app
 
 
-def _running_services(request: Request) -> AskServices:
-    return request.app.state.services
+def _running_answerer(request: Request) -> QuestionAnswerer:
+    return request.app.state.question_answerer
 
 
-# FastAPI reads this at runtime to pass the services `create_app` opened to each request.
-RunningServices = Annotated[AskServices, Depends(_running_services)]
+# FastAPI reads this at runtime to pass the answerer `create_app` opened to each request.
+RunningAnswerer = Annotated[QuestionAnswerer, Depends(_running_answerer)]
 
 
 # Sync: the retriever and answerer block, so FastAPI runs this in its thread pool.
-def _ask(ask_request: AskRequest, services: RunningServices) -> GroundedAnswer:
+def _ask(ask_request: AskRequest, question_answerer: RunningAnswerer) -> GroundedAnswer:
     started = time.perf_counter()
-    answer = services.answer(ask_request.question)
+    answer = question_answerer.answer(ask_request.question)
     duration_seconds = time.perf_counter() - started
     is_refused = answer.refusal_message is not None
     logger.info("question answered", duration_seconds=duration_seconds, refused=is_refused)
@@ -150,11 +157,12 @@ async def _answer_validation_errors_without_input(
 def _without_input(validation_error: Mapping[str, Any]) -> dict[str, Any]:
     # Not `input` or `ctx`: either can hold the question.
     location = validation_error["loc"]
-    is_extra_field = validation_error["type"] == "extra_forbidden"
+    error_type = validation_error["type"]
+    is_extra_field = error_type == "extra_forbidden"
     if is_extra_field:
         # The extra field's name is the caller's free text.
         location = location[:-1]
-    return {"loc": location, "msg": validation_error["msg"], "type": validation_error["type"]}
+    return {"loc": location, "msg": validation_error["msg"], "type": error_type}
 
 
 async def _answer_unavailable_with_503(

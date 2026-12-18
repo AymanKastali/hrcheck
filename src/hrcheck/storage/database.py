@@ -13,6 +13,7 @@ MILLISECONDS_PER_SECOND = 1000
 
 
 def database_url(settings: Settings) -> URL:
+    """The configured database's SQLAlchemy URL, password escaped."""
     # URL.create escapes the password, so characters like `@` or `/` cannot break the address.
     return URL.create(
         "postgresql+psycopg",

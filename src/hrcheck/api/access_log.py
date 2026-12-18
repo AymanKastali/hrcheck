@@ -13,8 +13,8 @@ UNROUTED_PATH_PLACEHOLDER = "<unrouted>"
 
 
 class AccessLogPathRedactor(logging.Filter):
-    """Logs only the paths the app routes, without their query strings; any other path is
-    replaced by a placeholder."""
+    """Rewrites uvicorn access records to keep only routed paths, without query strings; any
+    other path becomes a placeholder."""
 
     def __init__(self, routed_paths: Collection[str]) -> None:
         # Exact matches: the app has no path parameters. A route with one would log as unrouted.
@@ -23,16 +23,19 @@ class AccessLogPathRedactor(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         arguments = record.args
-        if not _is_access_arguments(arguments):
+        if not _is_uvicorn_access_arguments(arguments):
             return True
-        path = str(arguments[PATH_POSITION]).partition("?")[0]
+        path_with_query = str(arguments[PATH_POSITION])
+        path, _, _query = path_with_query.partition("?")
         is_routed = path in self._routed_paths
         logged_path = path if is_routed else UNROUTED_PATH_PLACEHOLDER
-        record.args = (*arguments[:PATH_POSITION], logged_path, *arguments[PATH_POSITION + 1 :])
+        redacted_arguments = list(arguments)
+        redacted_arguments[PATH_POSITION] = logged_path
+        record.args = tuple(redacted_arguments)
         return True
 
 
-def _is_access_arguments(arguments: object) -> TypeIs[tuple[object, ...]]:
+def _is_uvicorn_access_arguments(arguments: object) -> TypeIs[tuple[object, ...]]:
     # Checks the path too, so a change to uvicorn's record shape passes through untouched.
     if not isinstance(arguments, tuple):
         return False

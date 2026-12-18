@@ -256,7 +256,7 @@ def test_logs_carry_no_text(caplog: pytest.LogCaptureFixture) -> None:
         assert text not in caplog.text
 
 
-def test_from_settings_uses_configured_url_batch_size_and_timeout(
+def test_for_ingestion_uses_configured_url_batch_size_and_timeout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     set_minimal_settings_environment(monkeypatch)
@@ -266,7 +266,7 @@ def test_from_settings_uses_configured_url_batch_size_and_timeout(
     sent_requests: list[httpx.Request] = []
     transport = httpx.MockTransport(counting(embed_service, sent_requests))
 
-    with EmbeddingClient.from_settings(Settings(), transport=transport) as client:
+    with EmbeddingClient.for_ingestion(Settings(), transport=transport) as client:
         client.embed(CHUNK_TEXTS[:2])
 
     assert [str(request.url) for request in sent_requests] == [f"{EMBED_URL}/embed"] * 2

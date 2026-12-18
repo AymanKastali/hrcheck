@@ -66,17 +66,17 @@ def ingest_document(self: Task, upload_id: str, metadata: object) -> int:
 
     `metadata` is a `DocumentMetadata` dumped as JSON. Returns the stored document's id.
     """
-    uploads_dir = Settings.settings_cached().uploads_dir
+    settings = Settings.settings_cached()
     # The task ID ties these lines to Celery's own retry and failure lines.
     with structlog.contextvars.bound_contextvars(task_id=self.request.id):
         with _logging_rejections_and_timeouts():
-            upload_path = _upload_path(upload_id, uploads_dir)
+            upload_path = _upload_path(upload_id, settings.uploads_dir)
         # Bound only once checked: an invalid ID could hold anything, and is never logged.
         with (
             structlog.contextvars.bound_contextvars(upload_id=upload_id),
             _logging_rejections_and_timeouts(),
         ):
-            return _ingest(upload_path, metadata)
+            return _ingest(upload_path, metadata, settings)
 
 
 @cache
@@ -106,24 +106,25 @@ def _upload_path(upload_id: str, uploads_dir: Path) -> Path:
     return uploads_dir / upload_id
 
 
-def _ingest(upload_path: Path, metadata: object) -> int:
+def _ingest(upload_path: Path, metadata: object, settings: Settings) -> int:
     _require_uploaded_file(upload_path)
     document_metadata = _validated_metadata(metadata)
     policy_logger = logger.bind(policy_name=document_metadata.policy_name)
     policy_logger.info("ingest started")
 
-    started_at = time.monotonic()
+    started_at = time.perf_counter()
     document = parse_document(upload_path)
     sections = split_into_sections(document)
-    embeddings = _embed(sections)
+    embeddings = _embed(sections, settings)
     with Session(database_engine()) as session:
         document_id = save_document(session, document_metadata, sections, embeddings)
 
+    duration_seconds = time.perf_counter() - started_at
     policy_logger.info(
         "ingest finished",
         document_id=document_id,
         section_count=len(sections),
-        duration_seconds=time.monotonic() - started_at,
+        duration_seconds=duration_seconds,
     )
     return document_id
 
@@ -142,6 +143,6 @@ def _validated_metadata(metadata: object) -> DocumentMetadata:
         raise ValueError(invalid_metadata_message(error)) from None
 
 
-def _embed(sections: Sequence[Section]) -> list[Vector]:
-    with EmbeddingClient.from_settings(Settings.settings_cached()) as client:
+def _embed(sections: Sequence[Section], settings: Settings) -> list[Vector]:
+    with EmbeddingClient.for_ingestion(settings) as client:
         return client.embed([section.text for section in sections])
