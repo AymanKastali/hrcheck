@@ -8,8 +8,11 @@ from fastapi.testclient import TestClient
 from settings_environment import set_minimal_settings_environment
 
 from hrcheck.api.app import create_app
-from hrcheck.api.services import QUESTION_EMBED_TIMEOUT_SECONDS, open_ask_services
-from hrcheck.embedding import EmbeddingError
+from hrcheck.api.services import (
+    QUESTION_STATEMENT_TIMEOUT_SECONDS,
+    open_ask_services,
+)
+from hrcheck.embedding import QUESTION_EMBED_TIMEOUT_SECONDS, EmbeddingError
 from hrcheck.retriever.policy_retriever import PolicyRetriever
 from hrcheck.settings import Settings
 
@@ -70,3 +73,11 @@ def test_app_starts_and_stops_on_real_builders(settings: Settings) -> None:
         response = client.get("/health")
 
     assert response.status_code == HTTPStatus.OK
+
+
+def test_question_queries_are_time_limited(settings: Settings) -> None:
+    with open_ask_services(settings, httpx.MockTransport(FailingEmbedService())) as services:
+        engine = policy_retriever_of(services).session_factory.kw["bind"]
+
+    statement_timeout_milliseconds = QUESTION_STATEMENT_TIMEOUT_SECONDS * 1000
+    assert engine.url.query["options"] == f"-c statement_timeout={statement_timeout_milliseconds}"

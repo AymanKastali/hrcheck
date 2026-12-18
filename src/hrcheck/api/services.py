@@ -12,7 +12,6 @@ from hrcheck.grounding.grounded_answer import PolicyAnswerer
 from hrcheck.retriever.policy_retriever import PolicyRetriever
 from hrcheck.retriever.reranking import RerankClient
 from hrcheck.storage.database import create_database_engine
-from hrcheck.tei_service import http_client_for
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
@@ -24,9 +23,8 @@ if TYPE_CHECKING:
     from hrcheck.grounding.grounded_answer import GroundedAnswer
     from hrcheck.settings import Settings
 
-# One short text embeds in well under a second on the CPU. A product budget, like reranking's,
-# not an operator setting.
-QUESTION_EMBED_TIMEOUT_SECONDS = 10.0
+# The two searches take milliseconds; a stuck query or lock must not hold a waiting person.
+QUESTION_STATEMENT_TIMEOUT_SECONDS = 10
 
 
 class Answerer(Protocol):
@@ -57,9 +55,11 @@ def open_ask_services(
     `transport` replaces the network, for tests.
     """
     with ExitStack() as cleanup:
-        engine = create_database_engine(settings)
+        engine = create_database_engine(
+            settings, statement_timeout_seconds=QUESTION_STATEMENT_TIMEOUT_SECONDS
+        )
         cleanup.callback(engine.dispose)
-        embedding_client = cleanup.enter_context(_question_embedding_client(settings, transport))
+        embedding_client = cleanup.enter_context(EmbeddingClient.for_questions(settings, transport))
         rerank_client = cleanup.enter_context(RerankClient.from_settings(settings, transport))
         retriever = PolicyRetriever(
             session_factory=sessionmaker(engine),
@@ -69,14 +69,3 @@ def open_ask_services(
         )
         answerer = PolicyAnswerer.from_settings(settings, transport)
         yield AskServices(retriever=retriever, answerer=answerer)
-
-
-def _question_embedding_client(
-    settings: Settings, transport: httpx.BaseTransport | None
-) -> EmbeddingClient:
-    http_client = http_client_for(
-        settings.embed_url, timeout_seconds=QUESTION_EMBED_TIMEOUT_SECONDS, transport=transport
-    )
-    # One question is one text; a person is waiting, so one attempt, not the ingestion client's
-    # retries (about 6 minutes on an outage).
-    return EmbeddingClient(http_client, batch_size=1, max_attempts=1)

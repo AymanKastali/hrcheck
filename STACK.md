@@ -8,6 +8,8 @@ Changed on 2026-12-17: scope cut to a simple demo. Documents carry only a policy
 
 Changed on 2026-12-16: reranker switched to its §6 fallback, and both TEI services capped at 1024-token batches, after measuring them on the laptop (task 1.3; see [TEI settings](#tei-settings)).
 
+Changed on 2026-12-18, approved by the owner: `OLLAMA_KEEP_ALIVE` from `5m` to `-1`; the `ollama` service warms the model with one answer-size prompt before it reports healthy, and keeps the GPU's compiled kernels on a new `ollama-gpu-cache` volume. Measured in 4.2: a cold load (~25 s) plus the first-use kernel compile (~50 s) made the first answer take 57 s against the 60 s budget; now the first answer takes about 8 s (see [Ollama settings](#ollama-settings)).
+
 ## 1. The product
 
 An assistant that answers questions **only from the company's own HR policies**.
@@ -89,7 +91,7 @@ The LLM drafts; deterministic code decides what reaches the user.
 | Docker | Engine | Native Docker Engine (`docker context use default`), Docker Desktop off | — | — | — | — |
 | Docker | Orchestration | Docker Compose with health checks and `depends_on` conditions | — | — | — | — |
 | Docker | App image | One multi-stage uv Dockerfile shared by `api`, `worker`, `ui`, `migrate` | — | — | — | — |
-| Docker | Volumes | `ollama-models`, `pg-data`, `hf-cache`, `clickhouse-data`, `minio-data`, `uploads` | — | — | — | — |
+| Docker | Volumes | `ollama-models`, `ollama-gpu-cache`, `pg-data`, `hf-cache`, `clickhouse-data`, `minio-data`, `uploads` | — | — | — | — |
 | Tooling | Code quality | uv, ruff, ty, pytest | app image | — | — | — |
 
 **Budget:** about 7.5 of 8 GB VRAM (including ~0.4 GB used by the desktop). Memory limits total about 22.5 GB; expected real use is 10–12 GB of the ~20 GB free. Close heavy apps while ingesting.
@@ -99,7 +101,7 @@ The LLM drafts; deterministic code decides what reaches the user.
 ```bash
 OLLAMA_MAX_LOADED_MODELS=1   # never hold two LLMs in GPU memory
 OLLAMA_NUM_PARALLEL=1        # one request at a time
-OLLAMA_KEEP_ALIVE=5m         # free the GPU when idle
+OLLAMA_KEEP_ALIVE=-1         # never unload while up: a cold load plus an answer can pass the 60 s budget (changed in 4.2)
 OLLAMA_FLASH_ATTENTION=1     # lower memory use for the context window
 OLLAMA_KV_CACHE_TYPE=q8_0    # halves context memory
 ```

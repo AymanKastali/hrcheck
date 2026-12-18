@@ -122,24 +122,35 @@ services:
       ANSWER_MODEL: ${ANSWER_MODEL:?set ANSWER_MODEL in .env}  # read by the startup script and health check, ignored by Ollama
       OLLAMA_MAX_LOADED_MODELS: 1
       OLLAMA_NUM_PARALLEL: 1
-      OLLAMA_KEEP_ALIVE: 5m
+      # Never unload while the stack is up: a cold load (~25 s) plus one answer can pass the
+      # 60 s answer budget. `make down` frees the GPU.
+      OLLAMA_KEEP_ALIVE: -1
       OLLAMA_FLASH_ATTENTION: 1
       OLLAMA_KV_CACHE_TYPE: q8_0
       OLLAMA_CONTEXT_LENGTH: 8192  # Ollama defaults to 4k on an 8 GB GPU
       OLLAMA_NO_CLOUD: 1  # HR questions never leave the machine
-    # Pull the answer model in the background on first start; the server stays PID 1 so it gets SIGTERM.
+    # In the background: pull the answer model on first start, then warm it with one prompt of
+    # answer size (~600 tokens), which loads it into GPU memory and compiles the GPU kernels on
+    # first use. The marker says the warm-up is done. The server stays PID 1 so it gets SIGTERM.
     entrypoint:
       - /bin/sh
       - -c
       - |
+        rm -f /tmp/answer-model-warm
         (until ollama list > /dev/null 2>&1; do sleep 1; done
-         ollama show "$$ANSWER_MODEL" > /dev/null 2>&1 || ollama pull "$$ANSWER_MODEL") &
+         ollama show "$$ANSWER_MODEL" > /dev/null 2>&1 || ollama pull "$$ANSWER_MODEL"
+         warm_up_prompt="Reply with OK."
+         for _ in $$(seq 60); do warm_up_prompt="Employees accrue leave monthly. $$warm_up_prompt"; done
+         ollama run --think=false "$$ANSWER_MODEL" "$$warm_up_prompt" < /dev/null > /dev/null &&
+           touch /tmp/answer-model-warm) &
         exec ollama serve
     volumes:
       - ollama-models:/root/.ollama
+      # The GPU driver's compiled kernels (~100 MB), so only the first container ever compiles.
+      - ollama-gpu-cache:/root/.nv
     healthcheck:
-      # Healthy only once the model is on disk, so dependants never start without it.
-      test: [CMD-SHELL, 'ollama show "$$ANSWER_MODEL" > /dev/null']
+      # Healthy only once the model is warm in memory, so `make up` ends ready to answer fast.
+      test: [CMD-SHELL, 'test -f /tmp/answer-model-warm && ollama ps | grep -qF "$$ANSWER_MODEL"']
       interval: 10s
       timeout: 5s
       retries: 3
@@ -179,6 +190,7 @@ services:
 volumes:
   pg-data:
   ollama-models:
+  ollama-gpu-cache:
   hf-cache:
   uploads:
   worker-models:

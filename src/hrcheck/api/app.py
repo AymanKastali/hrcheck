@@ -7,27 +7,28 @@ The question can describe a person, so it never reaches a log line or an error b
 import time
 import traceback
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from functools import partial
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Any
 
 import structlog
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy.exc import OperationalError
 
+from hrcheck.api.services import AskServices
 from hrcheck.embedding import EmbeddingError
 from hrcheck.grounding.grounded_answer import AnswerGenerationError, GroundedAnswer
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Awaitable, Callable
+    from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
     from contextlib import AbstractContextManager
 
     from fastapi import Response
 
-    from hrcheck.api.services import AskServices
 
 UNAVAILABLE_MESSAGE = "The HR assistant is temporarily unavailable. Try again in a minute."
 INTERNAL_ERROR_MESSAGE = "Internal error."
@@ -35,16 +36,25 @@ INTERNAL_ERROR_MESSAGE = "Internal error."
 MAX_QUESTION_LENGTH = 1000
 # Control characters other than tab, line feed and carriage return; Postgres rejects NUL.
 NO_CONTROL_CHARACTERS_PATTERN = r"^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f]*$"
-# The outside services an answer needs, by the error each raises, named for the log line.
-UNAVAILABLE_PART_BY_ERROR: dict[type[Exception], str] = {
-    AnswerGenerationError: "answer_model",
-    EmbeddingError: "embed",
-    OperationalError: "database",
-}
-# Only these fields of a validation error: `input` and `ctx` can hold the question.
-VALIDATION_ERROR_FIELDS = ("loc", "msg", "type")
 
 logger = structlog.get_logger(__name__)
+
+
+@dataclass(frozen=True)
+class UnavailablePart:
+    """An outside service an answer needs, as its failure is logged."""
+
+    name: str
+    # True when the error's message is built from an error class or HTTP status only, never text.
+    message_is_loggable: bool
+
+
+# By the error each part raises. OperationalError's message holds the SQL and the server's words.
+UNAVAILABLE_PART_BY_ERROR: dict[type[Exception], UnavailablePart] = {
+    AnswerGenerationError: UnavailablePart("answer_model", message_is_loggable=True),
+    EmbeddingError: UnavailablePart("embed", message_is_loggable=True),
+    OperationalError: UnavailablePart("database", message_is_loggable=False),
+}
 
 
 class AskRequest(BaseModel):
@@ -77,15 +87,22 @@ def create_app(open_services: Callable[[], AbstractContextManager[AskServices]])
     app.post("/ask")(_ask)
     app.get("/health")(_health)
     app.middleware("http")(_answer_unexpected_errors_with_500)
-    app.exception_handler(RequestValidationError)(_validation_errors_without_input)
+    app.exception_handler(RequestValidationError)(_answer_validation_errors_without_input)
     for error_class, part in UNAVAILABLE_PART_BY_ERROR.items():
-        app.exception_handler(error_class)(partial(_unavailable, part=part))
+        app.exception_handler(error_class)(partial(_answer_unavailable_with_503, part=part))
     return app
 
 
+def _running_services(request: Request) -> AskServices:
+    return request.app.state.services
+
+
+# FastAPI reads this at runtime to pass the services `create_app` opened to each request.
+RunningServices = Annotated[AskServices, Depends(_running_services)]
+
+
 # Sync: the retriever and answerer block, so FastAPI runs this in its thread pool.
-def _ask(ask_request: AskRequest, request: Request) -> GroundedAnswer:
-    services: AskServices = request.app.state.services
+def _ask(ask_request: AskRequest, services: RunningServices) -> GroundedAnswer:
     started = time.perf_counter()
     answer = services.answer(ask_request.question)
     duration_seconds = time.perf_counter() - started
@@ -120,24 +137,34 @@ def _raise_location(error: Exception) -> str:
     return f"{innermost_frame.filename}:{innermost_frame.lineno}"
 
 
-async def _validation_errors_without_input(
+async def _answer_validation_errors_without_input(
     request: Request,  # noqa: ARG001 - Starlette's handler signature
     error: RequestValidationError,
 ) -> JSONResponse:
-    errors_without_input = [
-        {field: validation_error[field] for field in VALIDATION_ERROR_FIELDS}
-        for validation_error in error.errors()
-    ]
+    errors_without_input = [_without_input(validation_error) for validation_error in error.errors()]
     return JSONResponse(
         {"detail": errors_without_input}, status_code=HTTPStatus.UNPROCESSABLE_CONTENT
     )
 
 
-async def _unavailable(
+def _without_input(validation_error: Mapping[str, Any]) -> dict[str, Any]:
+    # Not `input` or `ctx`: either can hold the question.
+    location = validation_error["loc"]
+    is_extra_field = validation_error["type"] == "extra_forbidden"
+    if is_extra_field:
+        # The extra field's name is the caller's free text.
+        location = location[:-1]
+    return {"loc": location, "msg": validation_error["msg"], "type": validation_error["type"]}
+
+
+async def _answer_unavailable_with_503(
     request: Request,  # noqa: ARG001 - Starlette's handler signature
     error: Exception,
     *,
-    part: str,
+    part: UnavailablePart,
 ) -> JSONResponse:
-    logger.warning("answer part unavailable", part=part, error=type(error).__name__)
+    log_fields = {"part": part.name, "error": type(error).__name__}
+    if part.message_is_loggable:
+        log_fields["failure"] = str(error)
+    logger.warning("answer part unavailable", **log_fields)
     return JSONResponse({"detail": UNAVAILABLE_MESSAGE}, status_code=HTTPStatus.SERVICE_UNAVAILABLE)

@@ -189,6 +189,7 @@ def test_question_reaches_retriever_and_answerer_stripped(
         {"question": f"{SECRET_QUESTION}\x1b"},
         {"question": 42},
         {"question": SECRET_QUESTION, "extra": 1},
+        {"question": "ok", SECRET_QUESTION: 1},
     ],
 )
 def test_invalid_question_is_422_without_echo(client: TestClient, body: dict[str, Any]) -> None:
@@ -231,6 +232,32 @@ def test_backend_failure_is_503(
     assert part in unavailable_lines[0]
     assert type(error).__name__ in unavailable_lines[0]
     assert not [line for line in log_lines if SECRET_QUESTION in line]
+
+
+@pytest.mark.parametrize(
+    ("error", "reason", "is_reason_logged"),
+    [
+        (AnswerGenerationError("answer model failed: HTTP 404"), "HTTP 404", True),
+        (EmbeddingUnavailableError("embed service failing: HTTP 503"), "HTTP 503", True),
+        (
+            OperationalError("SELECT secret_column", {}, Exception("refused")),
+            "secret_column",
+            False,
+        ),
+    ],
+)
+def test_503_log_says_why_only_for_text_free_errors(
+    error: Exception,
+    reason: str,
+    is_reason_logged: bool,  # noqa: FBT001 - a parametrized expectation
+    log_events: list[MutableMapping[str, Any]],
+) -> None:
+    app = app_with(StubRetriever(error=error), StubAnswerer())
+    with TestClient(app, raise_server_exceptions=False) as client:
+        ask(client, {"question": SECRET_QUESTION})
+
+    (unavailable,) = [event for event in log_events if event["event"] == "answer part unavailable"]
+    assert (reason in str(unavailable)) is is_reason_logged
 
 
 def test_unexpected_error_is_500_without_the_question(

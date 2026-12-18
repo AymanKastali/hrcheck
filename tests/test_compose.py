@@ -61,6 +61,22 @@ def test_api_starts_after_its_dependencies(services: dict[str, dict]) -> None:
     assert api["deploy"]["resources"]["limits"]["memory"] == two_gigabytes
 
 
+def test_ollama_keeps_the_answer_model_loaded_and_warm(services: dict[str, dict]) -> None:
+    # A cold load (~25 s) plus the GPU's first-use kernel compile (~50 s) can pass the 60 s
+    # answer budget, so both happen before the service is healthy, and neither is undone later.
+    ollama = services["ollama"]
+    startup_script = ollama["entrypoint"][-1]
+    health_check = ollama["healthcheck"]["test"][-1]
+
+    assert ollama["environment"]["OLLAMA_KEEP_ALIVE"] == "-1"
+    assert 'ollama run --think=false "$$ANSWER_MODEL"' in startup_script
+    assert "touch /tmp/answer-model-warm" in startup_script
+    assert "test -f /tmp/answer-model-warm" in health_check
+    assert "ollama ps" in health_check
+    mounts = {(volume["source"], volume["target"]) for volume in ollama["volumes"]}
+    assert ("ollama-gpu-cache", "/root/.nv") in mounts
+
+
 def test_splitter_counts_tokens_with_the_embedding_model(services: dict[str, dict]) -> None:
     # Section sizes are only right if they are counted the way the embed service reads them.
     assert services["embed"]["command"] == ["--model-id", TOKENIZER_MODEL]
