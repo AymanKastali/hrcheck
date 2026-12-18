@@ -46,10 +46,12 @@ make down      # stop; volumes are kept
   from `main`; never mix tasks on a branch. Name the task ID in the PR title.
 - **Update PROGRESS.md on the task's branch.** Tick the task and add its log line in a commit on
   the same branch as the work, not in a follow-up PR.
-- **Clean-code review before merge, source code only.** If the branch changes `src/`, run the
-  `clean-code-reviewer` agent on the source diff alone (`git diff main...HEAD -- src/`; no docs,
-  tests or config), fix what it finds in new commits on the same branch, and only then ask for the
-  merge. Branches that don't touch `src/` skip the review.
+- **Clean-code review before merge, source code only.** If the branch changes `src/`, once
+  `make lint` passes, ask the owner to run `/clean-code:review <changed src files> --fix` (clean-code
+  plugin v0.7.0; only the owner can start it). List the files with
+  `git diff --name-only main...HEAD -- src/`, so no docs, tests or config are reviewed. `--fix`
+  edits the working tree without committing: run `make lint`, commit the fixes as new commits on
+  the same branch, and only then ask for the merge. Branches that don't touch `src/` skip the review.
 - **Never merge without the owner's explicit go for that PR.** No `gh pr merge`, no GitHub MCP
   merge, no local merge into `main`. Stop once CI passes and report the PR link and status.
   Approval to merge one PR never covers another.
