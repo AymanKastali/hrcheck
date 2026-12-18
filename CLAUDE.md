@@ -45,8 +45,9 @@ also run `make image` when the Dockerfile, `pyproject.toml`, `uv.lock` or `src/`
 
 - **One task, one branch, one PR.** Each task from [PROGRESS.md](PROGRESS.md) gets its own branch
   from `main`; never mix tasks on a branch. Name the task ID in the PR title.
-- **Push once, when the feature is done locally.** Commit as you go, but don't push or open the
-  PR until the whole feature works and `make lint` passes. Then push all its commits at once.
+- **Commit and push once, when the feature is done locally.** Don't commit, push or open the PR
+  until the whole feature works and `make lint` passes; that includes specs and plans. Then
+  commit and push all of it at once.
   Each push runs the full test suite and CI.
 - **Update PROGRESS.md on the task's branch.** Tick the task and add its log line in a commit on
   the same branch as the work, not in a follow-up PR.
