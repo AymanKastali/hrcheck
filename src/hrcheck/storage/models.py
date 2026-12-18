@@ -21,6 +21,9 @@ from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 EMBEDDING_DIMENSIONS = 1024  # bge-m3's output size
+# The config `search_vector` is built with, so keyword queries match it. Changing it needs a
+# migration that rebuilds `search_vector` and its index: autogenerate misses `Computed` changes.
+TEXT_SEARCH_CONFIG = "english"
 
 # DOCX sections have no pages, so both are null. A CHECK passes when it evaluates to NULL, so
 # without the IS NOT NULL tests a chunk with only one page would be accepted.
@@ -88,7 +91,7 @@ class Chunk(Base):
     text: Mapped[str] = mapped_column(Text)
     embedding: Mapped[list[float]] = mapped_column(VECTOR(EMBEDDING_DIMENSIONS))
     search_vector: Mapped[str] = mapped_column(
-        TSVECTOR, Computed("to_tsvector('english', text)", persisted=True)
+        TSVECTOR, Computed(f"to_tsvector('{TEXT_SEARCH_CONFIG}', text)", persisted=True)
     )
 
     document: Mapped[Document] = relationship(back_populates="chunks")
