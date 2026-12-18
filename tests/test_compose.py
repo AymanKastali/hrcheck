@@ -33,10 +33,32 @@ def test_migrate_upgrades_once_after_postgres_is_healthy(services: dict[str, dic
     assert migrate["restart"] == "no"
 
 
-def test_no_service_publishes_a_host_port(services: dict[str, dict]) -> None:
-    # STACK.md §4: only the api (4.7) gets a port, bound to 127.0.0.1; until then, none.
+def test_only_the_api_publishes_a_port_on_loopback(services: dict[str, dict]) -> None:
+    # STACK.md §4: one published port, reachable from this machine only.
     publishing = [name for name, service in services.items() if service.get("ports")]
-    assert publishing == []
+    assert publishing == ["api"]
+    assert services["api"]["ports"] == [
+        {
+            "mode": "ingress",
+            "host_ip": "127.0.0.1",
+            "target": 8000,
+            "published": "8000",
+            "protocol": "tcp",
+        }
+    ]
+
+
+def test_api_starts_after_its_dependencies(services: dict[str, dict]) -> None:
+    api = services["api"]
+
+    assert api["image"] == "hrcheck:dev"
+    assert api["command"] == ["python", "-m", "hrcheck.api"]
+    assert api["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
+    for dependency in ("postgres", "embed", "rerank", "ollama"):
+        assert api["depends_on"][dependency]["condition"] == "service_healthy"
+    assert api["restart"] == "unless-stopped"
+    two_gigabytes = str(2 * 1024**3)  # Compose renders the 2g limit in bytes
+    assert api["deploy"]["resources"]["limits"]["memory"] == two_gigabytes
 
 
 def test_splitter_counts_tokens_with_the_embedding_model(services: dict[str, dict]) -> None:

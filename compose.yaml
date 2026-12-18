@@ -73,6 +73,35 @@ services:
       resources:
         limits: { memory: 4g }
 
+  api:
+    image: hrcheck:dev  # built by `migrate`
+    command: [python, -m, hrcheck.api]
+    environment:
+      <<: *postgres-credentials
+      ANSWER_MODEL: ${ANSWER_MODEL:?set ANSWER_MODEL in .env}
+      LOG_LEVEL: ${LOG_LEVEL:-}  # empty means the Settings default
+      LOG_FORMAT: ${LOG_FORMAT:-}
+    # STACK.md §4: the only published port, reachable from this machine only.
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+      embed: { condition: service_healthy }
+      rerank: { condition: service_healthy }
+      ollama: { condition: service_healthy }
+    restart: unless-stopped
+    healthcheck:
+      # Liveness only; the image has no curl.
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+    deploy:
+      resources:
+        limits: { memory: 2g }
+
   redis:
     image: redis:8.6
     # Error when full instead of being OOM-killed at the container limit (default policy: noeviction).
