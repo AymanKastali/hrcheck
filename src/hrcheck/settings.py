@@ -30,6 +30,8 @@ type LogLevel = Annotated[
 # TEI's default MAX_CLIENT_BATCH_SIZE, unchanged in compose.yaml; larger requests are refused.
 TEI_MAX_CLIENT_BATCH_SIZE = 32
 type EmbedBatchSize = Annotated[int, Field(ge=1, le=TEI_MAX_CLIENT_BATCH_SIZE)]
+# Capped like the embed batch: TEI refuses to rerank more texts per request.
+type RerankCandidateCount = Annotated[int, Field(ge=1, le=TEI_MAX_CLIENT_BATCH_SIZE)]
 # The cap keeps the waits between retries under a minute (backoff in hrcheck.embedding).
 type EmbedAttempts = Annotated[int, Field(ge=1, le=6)]
 # json: one JSON object per line, for log collectors; console: colored text, for reading by hand.
@@ -58,6 +60,11 @@ class Settings(BaseSettings):
 
     embed_url: HttpUrl = HttpUrl("http://embed")
     rerank_url: HttpUrl = HttpUrl("http://rerank")
+
+    # Reranking runs while a person waits on the 25 s answer budget; 20 sections took 9 s on the
+    # CPU. Tunable because STACK.md §7 says to rerank fewer if the real timing eats the budget.
+    rerank_timeout_seconds: PositiveFloat = 15.0
+    rerank_candidate_count: RerankCandidateCount = 20
 
     # Smaller than TEI allows: each request stays well inside the timeout on the CPU, and a retry
     # repeats less work.

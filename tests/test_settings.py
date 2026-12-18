@@ -9,6 +9,8 @@ from hrcheck.settings import TEI_MAX_CLIENT_BATCH_SIZE, Settings
 DEFAULT_EMBED_BATCH_SIZE = 8  # well below TEI's limit of 32 texts per request
 DEFAULT_EMBED_TIMEOUT_SECONDS = 120.0  # a batch takes tens of seconds on the CPU
 DEFAULT_EMBED_MAX_ATTEMPTS = 3  # the first try and two retries
+DEFAULT_RERANK_TIMEOUT_SECONDS = 15.0  # 20 sections took 9 s on the CPU
+DEFAULT_RERANK_CANDIDATE_COUNT = 20  # STACK.md: rerank the top 20
 
 
 @pytest.fixture(autouse=True)
@@ -61,6 +63,36 @@ def test_embed_batch_size_may_reach_tei_limit(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setenv("EMBED_BATCH_SIZE", str(TEI_MAX_CLIENT_BATCH_SIZE))
 
     assert Settings().embed_batch_size == TEI_MAX_CLIENT_BATCH_SIZE
+
+
+def test_rerank_defaults_to_twenty_candidates_and_fifteen_seconds() -> None:
+    settings = Settings()
+
+    assert settings.rerank_timeout_seconds == DEFAULT_RERANK_TIMEOUT_SECONDS
+    assert settings.rerank_candidate_count == DEFAULT_RERANK_CANDIDATE_COUNT
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("RERANK_CANDIDATE_COUNT", "0"),
+        ("RERANK_CANDIDATE_COUNT", str(TEI_MAX_CLIENT_BATCH_SIZE + 1)),  # TEI would refuse it
+        ("RERANK_TIMEOUT_SECONDS", "0"),
+    ],
+)
+def test_out_of_range_rerank_option_fails(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+def test_rerank_candidate_count_may_reach_tei_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RERANK_CANDIDATE_COUNT", str(TEI_MAX_CLIENT_BATCH_SIZE))
+
+    assert Settings().rerank_candidate_count == TEI_MAX_CLIENT_BATCH_SIZE
 
 
 def test_logs_default_to_info_as_json() -> None:
