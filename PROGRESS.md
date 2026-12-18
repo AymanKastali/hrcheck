@@ -38,7 +38,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 
 - [x] 3.1 Vector search query (pgvector, top-k)
 - [x] 3.2 Keyword search query (Postgres full-text)
-- [ ] 3.3 Reciprocal Rank Fusion of both result lists (pure function, unit-tested)
+- [x] 3.3 Reciprocal Rank Fusion of both result lists (pure function, unit-tested)
 - [ ] 3.4 Rerank client for the `rerank` service: top 20 → keep 6
 - [ ] 3.5 `PolicyRetriever(BaseRetriever)` combining 3.1–3.4, returning LangChain `Document`s with citation metadata
 
@@ -74,6 +74,7 @@ Week-1 checks (model fit, reranker timing, image pins, memory limits) are tracke
 
 Newest first. One line per merged PR: date, task ID, what landed, PR.
 
+- 2026-12-18: 3.3 `fuse_by_reciprocal_rank(*ranked_lists)` in the new `retriever/rank_fusion.py`: pure function, each chunk scores `1 / (60 + rank)` per list (rank from 1), summed; every distinct chunk once, best first, ties by chunk ID; no limit (3.5 takes the top 20)
 - 2026-12-18: 3.2 `search_by_keywords(session, question, *, limit)` in `storage/chunk_search.py` returns up to `limit` `ChunkMatch`es whose text shares any stemmed word with the question (`plainto_tsquery` with `&` swapped for `|`), best `ts_rank` first, ties by chunk ID; stop-word-only questions return `[]`; the `english` config is named once (`TEXT_SEARCH_CONFIG`) for the column and the query; clean-code review now runs as `/clean-code:review <src files> --fix` before the merge
 - 2026-12-17: 3.1 `search_by_vector(session, query_embedding, *, limit)` in `storage/chunk_search.py` returns up to `limit` `ChunkMatch`es (chunk ID, policy name, section path, pages, text) across all documents, nearest first by cosine distance (the HNSW index's operator); read-only, uses the caller's session
 - 2026-12-17: 2.9 scope cut to a simple demo: documents carry only `policy_name` (migration keeps the latest-ingested version of each policy), re-ingesting a name replaces it; content guard, its fixtures and `pydantic-extra-types` removed; HHEM, DeepEval, the conflict check, cross-references, jump-to-citation, profile filters and the 150-question set dropped from the plan
