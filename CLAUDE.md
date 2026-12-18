@@ -23,7 +23,8 @@ make up        # whole stack, waits until healthy; make test-e2e needs it
 make down      # stop; volumes are kept
 ```
 
-`make lint` is the gate: run it before claiming a task is done.
+`make lint` is the gate: run it before claiming a task is done. Hooks no longer build the image, so
+also run `make image` when the Dockerfile, `pyproject.toml`, `uv.lock` or `src/` change.
 
 ## Layout and rules
 
