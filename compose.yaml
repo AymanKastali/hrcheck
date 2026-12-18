@@ -1,4 +1,5 @@
-# Services for hrcheck. No host ports: everything talks over the internal Compose network (STACK.md §4).
+# Services for hrcheck. Services talk over the internal Compose network; only the api publishes a
+# port, on 127.0.0.1 (STACK.md §4).
 # Postgres creates the database with these; app services log in with them.
 x-postgres-credentials: &postgres-credentials
   POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
@@ -73,6 +74,35 @@ services:
       resources:
         limits: { memory: 4g }
 
+  api:
+    image: hrcheck:dev  # built by `migrate`
+    command: [python, -m, hrcheck.api]
+    environment:
+      <<: *postgres-credentials
+      ANSWER_MODEL: ${ANSWER_MODEL:?set ANSWER_MODEL in .env}
+      LOG_LEVEL: ${LOG_LEVEL:-}  # empty means the Settings default
+      LOG_FORMAT: ${LOG_FORMAT:-}
+    # STACK.md §4: the only published port, reachable from this machine only.
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+      embed: { condition: service_healthy }
+      rerank: { condition: service_healthy }
+      ollama: { condition: service_healthy }
+    restart: unless-stopped
+    healthcheck:
+      # Liveness only; the image has no curl.
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+    deploy:
+      resources:
+        limits: { memory: 2g }
+
   redis:
     image: redis:8.6
     # Error when full instead of being OOM-killed at the container limit (default policy: noeviction).
@@ -92,24 +122,35 @@ services:
       ANSWER_MODEL: ${ANSWER_MODEL:?set ANSWER_MODEL in .env}  # read by the startup script and health check, ignored by Ollama
       OLLAMA_MAX_LOADED_MODELS: 1
       OLLAMA_NUM_PARALLEL: 1
-      OLLAMA_KEEP_ALIVE: 5m
+      # Never unload while the stack is up: a cold load (~25 s) plus one answer can pass the
+      # 60 s answer budget. `make down` frees the GPU.
+      OLLAMA_KEEP_ALIVE: -1
       OLLAMA_FLASH_ATTENTION: 1
       OLLAMA_KV_CACHE_TYPE: q8_0
       OLLAMA_CONTEXT_LENGTH: 8192  # Ollama defaults to 4k on an 8 GB GPU
       OLLAMA_NO_CLOUD: 1  # HR questions never leave the machine
-    # Pull the answer model in the background on first start; the server stays PID 1 so it gets SIGTERM.
+    # In the background: pull the answer model on first start, then warm it with one prompt of
+    # answer size (~600 tokens), which loads it into GPU memory and compiles the GPU kernels on
+    # first use. The marker says the warm-up is done. The server stays PID 1 so it gets SIGTERM.
     entrypoint:
       - /bin/sh
       - -c
       - |
+        rm -f /tmp/answer-model-warm
         (until ollama list > /dev/null 2>&1; do sleep 1; done
-         ollama show "$$ANSWER_MODEL" > /dev/null 2>&1 || ollama pull "$$ANSWER_MODEL") &
+         ollama show "$$ANSWER_MODEL" > /dev/null 2>&1 || ollama pull "$$ANSWER_MODEL"
+         warm_up_prompt="Reply with OK."
+         for _ in $$(seq 60); do warm_up_prompt="Employees accrue leave monthly. $$warm_up_prompt"; done
+         ollama run --think=false "$$ANSWER_MODEL" "$$warm_up_prompt" < /dev/null > /dev/null &&
+           touch /tmp/answer-model-warm) &
         exec ollama serve
     volumes:
       - ollama-models:/root/.ollama
+      # The GPU driver's compiled kernels (~100 MB), so only the first container ever compiles.
+      - ollama-gpu-cache:/root/.nv
     healthcheck:
-      # Healthy only once the model is on disk, so dependants never start without it.
-      test: [CMD-SHELL, 'ollama show "$$ANSWER_MODEL" > /dev/null']
+      # Healthy only once the model is warm in memory, so `make up` ends ready to answer fast.
+      test: [CMD-SHELL, 'test -f /tmp/answer-model-warm && ollama ps | grep -qF "$$ANSWER_MODEL"']
       interval: 10s
       timeout: 5s
       retries: 3
@@ -149,6 +190,7 @@ services:
 volumes:
   pg-data:
   ollama-models:
+  ollama-gpu-cache:
   hf-cache:
   uploads:
   worker-models:

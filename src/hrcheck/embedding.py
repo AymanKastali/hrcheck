@@ -24,6 +24,9 @@ if TYPE_CHECKING:
     from hrcheck.settings import Settings
 
 EMBED_PATH = "/embed"
+# One short text embeds in well under a second on the CPU. A product budget, like reranking's,
+# not an operator setting.
+QUESTION_EMBED_TIMEOUT_SECONDS = 10.0
 # Doubled before each later retry: 1 s, 2 s, 4 s ...
 FIRST_RETRY_WAIT_SECONDS = 1.0
 # TEI: 429 overloaded, 503 unhealthy; the rest are proxy or server hiccups. Other error statuses
@@ -99,6 +102,20 @@ class EmbeddingClient(TeiServiceClient):
             batch_size=settings.embed_batch_size,
             max_attempts=settings.embed_max_attempts,
         )
+
+    @classmethod
+    def for_questions(
+        cls, settings: Settings, transport: httpx.BaseTransport | None = None
+    ) -> Self:
+        """Build a client for `EMBED_URL` that embeds one question with one short attempt.
+
+        A person is waiting, so no retries (the ingestion client's take about 6 minutes on an
+        outage). `transport` replaces the network, for tests.
+        """
+        http_client = http_client_for(
+            settings.embed_url, timeout_seconds=QUESTION_EMBED_TIMEOUT_SECONDS, transport=transport
+        )
+        return cls(http_client, batch_size=1, max_attempts=1)
 
     def embed(self, texts: Sequence[str]) -> list[Vector]:
         """Return one vector per text, in the order given, or raise `EmbeddingError`."""

@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING
 import structlog
 from celery.exceptions import SoftTimeLimitExceeded
 from pydantic import ValidationError
-from sqlalchemy import Engine, create_engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -24,7 +23,7 @@ from hrcheck.ingestion.parsing import parse_document
 from hrcheck.ingestion.splitting import split_into_sections
 from hrcheck.settings import Settings
 from hrcheck.storage.chunk_repository import save_document
-from hrcheck.storage.database import database_url
+from hrcheck.storage.database import create_database_engine
 from hrcheck.worker.celery_app import app
 
 if TYPE_CHECKING:
@@ -32,6 +31,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from celery import Task
+    from sqlalchemy import Engine
 
     from hrcheck.ingestion.splitting import Section
 
@@ -82,11 +82,7 @@ def ingest_document(self: Task, upload_id: str, metadata: object) -> int:
 @cache
 def database_engine() -> Engine:
     """The worker process's engine, built on first use, so never shared across a fork."""
-    # Hidden parameters: a failed insert would otherwise log chunk text and vectors.
-    # Pre-ping: jobs are rare, so a pooled connection may have died while idle.
-    return create_engine(
-        database_url(Settings.settings_cached()), hide_parameters=True, pool_pre_ping=True
-    )
+    return create_database_engine(Settings.settings_cached())
 
 
 @contextmanager

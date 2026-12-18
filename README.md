@@ -62,6 +62,21 @@ The metadata file names the policy:
 
 Queuing the same `policy_name` again replaces that document.
 
+### Asking a question
+
+Once `make up` is done, the API listens on `127.0.0.1:8000` (this machine only):
+
+```bash
+curl -s 127.0.0.1:8000/ask -H 'content-type: application/json' \
+  -d '{"question": "How many days of annual leave do I get?"}'
+```
+
+The answer is a list of `sentences`, each with the exact policy `quote` it rests on and where that
+quote is (`policy_name`, `section_path`, pages), then a `closing`. When no policy covers the
+question, `sentences` is empty and `refusal_message` says so. A `503` means the model, the embed
+service or the database is down; try again in a minute. `make up` returns once the answer model
+is loaded, and it stays loaded until `make down`.
+
 ## Project layout
 
 ```text

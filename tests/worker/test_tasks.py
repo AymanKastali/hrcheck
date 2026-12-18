@@ -340,20 +340,14 @@ def test_task_options_match_the_retry_and_delivery_policy() -> None:
     assert tasks.ingest_document.ignore_result is True
 
 
-def test_engine_hides_sql_parameters_and_pings_pooled_connections(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    engine_options: dict[str, object] = {}
-    monkeypatch.setattr(
-        "hrcheck.worker.tasks.create_engine", lambda _url, **options: engine_options.update(options)
-    )
+def test_engine_hides_sql_parameters_and_pings_pooled_connections() -> None:
     database_engine.cache_clear()
     try:
-        database_engine()
+        engine = database_engine()
     finally:
         database_engine.cache_clear()
 
     # A failed insert must not log chunk text or vectors.
-    assert engine_options["hide_parameters"] is True
+    assert engine.hide_parameters is True
     # A connection that died while the worker sat idle must not cost a retry.
-    assert engine_options["pool_pre_ping"] is True
+    assert engine.pool._pre_ping is True  # noqa: SLF001 - no public accessor for the pool option
