@@ -11,10 +11,11 @@ SECTIONS = {
 
 def draft(*sentences: tuple[str, int, str]) -> DraftAnswer:
     return DraftAnswer(
+        sections_answer_question=True,
         sentences=[
             DraftSentence(text=text, chunk_id=chunk_id, quote=quote)
             for text, chunk_id, quote in sentences
-        ]
+        ],
     )
 
 

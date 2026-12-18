@@ -98,9 +98,10 @@ REFUSAL = GroundedAnswer(
     sentences=[], refusal_message=NOT_COVERED_MESSAGE, closing=CONTACT_HR_MESSAGE
 )
 MATCHING_REPLY = {
+    "sections_answer_question": True,
     "sentences": [
         {"text": "You get 25 days a year.", "chunk_id": 7, "quote": "25 days of annual leave"}
-    ]
+    ],
 }
 
 
@@ -116,10 +117,11 @@ def test_matching_quotes_become_cited_sentences() -> None:
 
 def test_only_matching_sentences_are_kept() -> None:
     reply = {
+        "sections_answer_question": True,
         "sentences": [
             {"text": "You get 25 days a year.", "chunk_id": 7, "quote": "25 days of annual leave"},
             {"text": "Ask your manager.", "chunk_id": 9, "quote": "your manager must agree"},
-        ]
+        ],
     }
 
     answer = answerer_for(ollama_reply(reply)).answer(QUESTION, [section(7), section(9)])
@@ -130,8 +132,11 @@ def test_only_matching_sentences_are_kept() -> None:
 @pytest.mark.parametrize(
     "reply",
     [
-        {"sentences": []},
-        {"sentences": [{"text": "You get 30.", "chunk_id": 7, "quote": "thirty days off"}]},
+        {"sections_answer_question": True, "sentences": []},
+        {
+            "sections_answer_question": True,
+            "sentences": [{"text": "You get 30.", "chunk_id": 7, "quote": "thirty days off"}],
+        },
     ],
 )
 def test_no_matching_quote_refuses(reply: object) -> None:
@@ -143,10 +148,51 @@ def test_no_matching_quote_refuses(reply: object) -> None:
 def test_no_sections_refuses_without_calling_the_model() -> None:
     requests: list[httpx.Request] = []
 
-    answer = answerer_for(ollama_reply(MATCHING_REPLY), requests).answer(QUESTION, [])
+    with capture_logs() as logs:
+        answer = answerer_for(ollama_reply(MATCHING_REPLY), requests).answer(QUESTION, [])
 
     assert answer == REFUSAL
     assert requests == []
+    (event,) = [log for log in logs if log["event"] == "answer grounded"]
+    assert event["sections_answer_question"] is None
+
+
+NOT_COVERED_REPLY = {
+    "sections_answer_question": False,
+    "sentences": [
+        {"text": "Pets are not mentioned.", "chunk_id": 7, "quote": "25 days of annual leave"}
+    ],
+}
+
+
+@pytest.mark.parametrize(
+    "reply", [{"sections_answer_question": False, "sentences": []}, NOT_COVERED_REPLY]
+)
+def test_not_covered_refuses_even_with_matching_quotes(reply: object) -> None:
+    answer = answerer_for(ollama_reply(reply)).answer(QUESTION, [section(7)])
+
+    assert answer == REFUSAL
+
+
+def test_schema_asks_for_coverage_before_sentences() -> None:
+    requests: list[httpx.Request] = []
+
+    answerer_for(ollama_reply(MATCHING_REPLY), requests).answer(QUESTION, [section(7)])
+
+    schema = json.loads(requests[0].content)["format"]
+    assert list(schema["properties"]) == ["sections_answer_question", "sentences"]
+    assert set(schema["required"]) == {"sections_answer_question", "sentences"}
+
+
+def test_not_covered_answer_logs_the_decision() -> None:
+    with capture_logs() as logs:
+        answerer_for(ollama_reply(NOT_COVERED_REPLY)).answer(QUESTION, [section(7)])
+
+    (event,) = [log for log in logs if log["event"] == "answer grounded"]
+    assert event["sections_answer_question"] is False
+    assert event["drafted_count"] == 1
+    assert event["refused"] is True
+    assert "Pets are not mentioned." not in repr(logs)
 
 
 def test_request_uses_answer_settings() -> None:
@@ -202,6 +248,10 @@ def not_a_draft(_request: httpx.Request) -> httpx.Response:
     return ollama_chat_line(json.dumps({"answer": QUESTION}))
 
 
+def missing_coverage_decision(_request: httpx.Request) -> httpx.Response:
+    return ollama_chat_line(json.dumps({"sentences": []}))
+
+
 def not_json(_request: httpx.Request) -> httpx.Response:
     return ollama_chat_line(f"I think {QUESTION}")
 
@@ -223,6 +273,7 @@ def not_a_chat_line(_request: httpx.Request) -> httpx.Response:
         answer_with(500),
         answer_with(404),
         not_a_draft,
+        missing_coverage_decision,
         not_json,
         empty_body,
         not_a_chat_line,
@@ -253,6 +304,7 @@ def test_successful_answer_logs_counts_only() -> None:
 
     (event,) = [log for log in logs if log["event"] == "answer grounded"]
     assert event["kept_count"] == 1
+    assert event["sections_answer_question"] is True
     assert event["refused"] is False
     for secret in [QUESTION, *SECTION_TEXTS.values(), "You get 25 days a year."]:
         assert secret not in repr(logs)

@@ -34,6 +34,13 @@ QUESTIONS = [
     ),
 ]
 
+# In no sample policy nor the handbook; the car one sits next to the travel policy's own-car rules.
+UNCOVERED_QUESTIONS = [
+    "Can I bring my dog to the office?",
+    "Does the company pay for a gym membership?",
+    "Can I use a company car for personal trips?",
+]
+
 
 @pytest.fixture(scope="module")
 def ingested_samples() -> None:
@@ -53,10 +60,10 @@ def test_question_is_answered_from_its_policy(question: str, policy_name: str) -
     assert policy_name in {sentence["policy_name"] for sentence in answer["sentences"]}, answer
 
 
-@pytest.mark.xfail(reason="4.4: a 'not covered' sentence can pass the quote match", strict=False)
 @pytest.mark.usefixtures("ingested_samples")
-def test_question_no_policy_covers_is_refused() -> None:
-    response = ask("Can I bring my dog to the office?")
+@pytest.mark.parametrize("question", UNCOVERED_QUESTIONS)
+def test_question_no_policy_covers_is_refused(question: str) -> None:
+    response = ask(question)
 
     assert response.status_code == HTTPStatus.OK, response.text
     answer = response.json()
