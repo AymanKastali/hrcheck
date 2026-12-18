@@ -1,5 +1,6 @@
 """Merges ranked search results into one list by Reciprocal Rank Fusion, using ranks only."""
 
+from fractions import Fraction
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -16,12 +17,14 @@ def fuse_by_reciprocal_rank(*ranked_lists: Sequence[ChunkMatch]) -> list[ChunkMa
 
     A chunk scores `1 / (RANK_SMOOTHING + rank)` in each list it is in, rank 1 first, summed.
     """
-    fused_scores: dict[int, float] = {}
-    chunks_by_id: dict[int, ChunkMatch] = {}
+    # Exact fractions, so sums that are equal on paper also compare equal and the tie rule holds.
+    fused_scores: dict[ChunkMatch, Fraction] = {}
     for ranked_list in ranked_lists:
         for rank, chunk in enumerate(ranked_list, start=1):
-            rank_score = 1 / (RANK_SMOOTHING + rank)
-            fused_scores[chunk.chunk_id] = fused_scores.get(chunk.chunk_id, 0.0) + rank_score
-            chunks_by_id.setdefault(chunk.chunk_id, chunk)
-    best_first = sorted(fused_scores, key=lambda chunk_id: (-fused_scores[chunk_id], chunk_id))
-    return [chunks_by_id[chunk_id] for chunk_id in best_first]
+            rank_score = Fraction(1, RANK_SMOOTHING + rank)
+            fused_scores[chunk] = fused_scores.get(chunk, Fraction(0)) + rank_score
+
+    def highest_score_then_lowest_id(chunk: ChunkMatch) -> tuple[Fraction, int]:
+        return -fused_scores[chunk], chunk.chunk_id
+
+    return sorted(fused_scores, key=highest_score_then_lowest_id)
