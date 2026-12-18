@@ -15,15 +15,16 @@ the product and [STACK.md](STACK.md) for the locked stack.
 ## Commands
 
 ```bash
-make install   # deps + git hooks (prek)
+make install   # deps + git hooks (prek): fast checks on commit, pytest on push
 make format    # ruff format + autofix
-make lint      # every pre-commit hook on all files, same as CI: ruff, ty, import-linter, pytest, actionlint, image build
+make lint      # every pre-commit hook on all files, same as CI: ruff, ty, import-linter, pytest, actionlint
 make test      # pytest (unit + Postgres via testcontainers; e2e excluded)
 make up        # whole stack, waits until healthy; make test-e2e needs it
 make down      # stop; volumes are kept
 ```
 
-`make lint` is the gate: run it before claiming a task is done.
+`make lint` is the gate: run it before claiming a task is done. Hooks no longer build the image, so
+also run `make image` when the Dockerfile, `pyproject.toml`, `uv.lock` or `src/` change.
 
 ## Layout and rules
 

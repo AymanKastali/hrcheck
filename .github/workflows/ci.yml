@@ -9,14 +9,16 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  changes:
     runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.changes.outputs.docs_only }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 2  # a PR's merge commit and its first parent, the base, to list the changed files
-      # Markdown and docs/ never reach the tests or the image, so such PRs skip those two slow hooks.
+      # Markdown and docs/ never reach the tests or the image, so such PRs skip both.
       - name: Check whether the pull request changes only docs
         id: changes
         if: github.event_name == 'pull_request'
@@ -29,17 +31,38 @@ jobs:
           else
             echo "docs_only=false" >> "$GITHUB_OUTPUT"
           fi
+
+  check:
+    needs: changes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
       - run: uv sync --locked --all-groups
       # Docling's layout and table models (~0.5 GB), downloaded by the parsing tests on a cold cache.
       - uses: actions/cache@v6
-        if: steps.changes.outputs.docs_only != 'true'
+        if: needs.changes.outputs.docs_only != 'true'
         with:
           path: ~/.cache/huggingface
           key: hf-models-${{ hashFiles('uv.lock') }}
           restore-keys: hf-models-
-      - run: make lint  # every hook in .pre-commit-config.yaml: lint, types, tests, workflows, image build
+      - run: make lint  # every hook in .pre-commit-config.yaml: lint, types, tests, workflows
         env:
-          SKIP: ${{ steps.changes.outputs.docs_only == 'true' && 'pytest,docker-build' || '' }}
+          SKIP: ${{ needs.changes.outputs.docs_only == 'true' && 'pytest' || '' }}
+
+  # Runs beside `check`; layers come from the GitHub Actions cache, so only changed layers rebuild.
+  image:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          tags: hrcheck:dev
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

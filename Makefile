@@ -14,8 +14,9 @@ format:
 	uv run ruff format
 	uv run ruff check --fix
 
-lint:  ## Every check in .pre-commit-config.yaml (tests and image build included), the single source of truth (also run by CI)
+lint:  ## Every check in .pre-commit-config.yaml, commit and push hooks (tests included), the single source of truth (also run by CI)
 	uv run prek run --all-files --show-diff-on-failure
+	uv run prek run --all-files --show-diff-on-failure --hook-stage pre-push
 
 test:
 	uv run pytest
