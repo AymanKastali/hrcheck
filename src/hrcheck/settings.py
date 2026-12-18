@@ -57,6 +57,9 @@ class Settings(BaseSettings):
 
     ollama_url: HttpUrl = HttpUrl("http://ollama:11434")
     answer_model: UnpaddedName
+    # Above the 25 s answer target: a cold model load adds seconds. The target itself is measured
+    # by the evals; this only catches a hung server.
+    answer_timeout_seconds: PositiveFloat = 60.0
 
     embed_url: HttpUrl = HttpUrl("http://embed")
     rerank_url: HttpUrl = HttpUrl("http://rerank")

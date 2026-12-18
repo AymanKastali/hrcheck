@@ -11,6 +11,7 @@ DEFAULT_EMBED_TIMEOUT_SECONDS = 120.0  # a batch takes tens of seconds on the CP
 DEFAULT_EMBED_MAX_ATTEMPTS = 3  # the first try and two retries
 DEFAULT_RERANK_TIMEOUT_SECONDS = 15.0  # 20 sections took 9 s on the CPU
 DEFAULT_RERANK_CANDIDATE_COUNT = 20  # STACK.md: rerank the top 20
+DEFAULT_ANSWER_TIMEOUT_SECONDS = 60.0  # room for a cold model load
 
 
 @pytest.fixture(autouse=True)
@@ -93,6 +94,18 @@ def test_rerank_candidate_count_may_reach_tei_limit(monkeypatch: pytest.MonkeyPa
     monkeypatch.setenv("RERANK_CANDIDATE_COUNT", str(TEI_MAX_CLIENT_BATCH_SIZE))
 
     assert Settings().rerank_candidate_count == TEI_MAX_CLIENT_BATCH_SIZE
+
+
+def test_answer_timeout_defaults_to_sixty_seconds() -> None:
+    assert Settings().answer_timeout_seconds == DEFAULT_ANSWER_TIMEOUT_SECONDS
+
+
+@pytest.mark.parametrize("value", ["0", "-1"])
+def test_out_of_range_answer_timeout_fails(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("ANSWER_TIMEOUT_SECONDS", value)
+
+    with pytest.raises(ValidationError):
+        Settings()
 
 
 def test_logs_default_to_info_as_json() -> None:
