@@ -1,5 +1,6 @@
 """One migrated pgvector Postgres per test run, and connections rolled back after each test."""
 
+import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -15,6 +16,11 @@ if TYPE_CHECKING:
 
 POSTGRES_IMAGE = "pgvector/pgvector:1.0.0-pg18"  # same as compose.yaml
 PYPROJECT = Path(__file__).parents[1] / "pyproject.toml"
+
+# Stack rule: native Docker Engine, never Docker Desktop. testcontainers ignores DOCKER_CONTEXT
+# and follows the current docker context, which may be Docker Desktop; DOCKER_HOST wins over it.
+# An explicit DOCKER_HOST (a remote engine) is kept.
+os.environ.setdefault("DOCKER_HOST", "unix:///var/run/docker.sock")
 
 
 @pytest.fixture(scope="session")
