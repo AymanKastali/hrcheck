@@ -12,7 +12,7 @@ import uuid
 from typing import TYPE_CHECKING
 
 import pytest
-from stack import QueuedHandbook, compose, make_ingest, run_sql
+from stack import HANDBOOK_PDF, QueuedHandbook, compose, make_ingest, run_sql
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -38,8 +38,8 @@ def queued_handbook(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Queued
     metadata_file.write_text(json.dumps({"policy_name": policy_name}))
     metadata_file.chmod(0o644)  # the container's app user (uid 1000) reads the mounted file
 
-    queued = make_ingest(policy_name, metadata_file)
-    yield queued
+    queued = make_ingest(HANDBOOK_PDF, metadata_file)
+    yield QueuedHandbook(policy_name, queued)
 
     if queued.job_end_line is None:
         still_running = f"job {queued.task_id} still running"
