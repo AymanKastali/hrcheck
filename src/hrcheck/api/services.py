@@ -24,9 +24,8 @@ if TYPE_CHECKING:
     from hrcheck.grounding.grounded_answer import GroundedAnswer
     from hrcheck.settings import Settings
 
-# One short text embeds in well under a second on the CPU, and a person is waiting: one attempt,
-# not the ingestion client's retries (about 6 minutes on an outage). A product budget, like
-# reranking's, not an operator setting.
+# One short text embeds in well under a second on the CPU. A product budget, like reranking's,
+# not an operator setting.
 QUESTION_EMBED_TIMEOUT_SECONDS = 10.0
 
 
@@ -42,6 +41,11 @@ class AskServices:
 
     retriever: BaseRetriever
     answerer: Answerer
+
+    def answer(self, question: str) -> GroundedAnswer:
+        """The cited sentences that answer `question`, or a refusal."""
+        sections = self.retriever.invoke(question)
+        return self.answerer.answer(question, sections)
 
 
 @contextmanager
@@ -73,5 +77,6 @@ def _question_embedding_client(
     http_client = http_client_for(
         settings.embed_url, timeout_seconds=QUESTION_EMBED_TIMEOUT_SECONDS, transport=transport
     )
-    # One question is one text.
+    # One question is one text; a person is waiting, so one attempt, not the ingestion client's
+    # retries (about 6 minutes on an outage).
     return EmbeddingClient(http_client, batch_size=1, max_attempts=1)

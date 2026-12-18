@@ -20,6 +20,8 @@ def database_url(settings: Settings) -> URL:
 
 
 def create_database_engine(settings: Settings) -> Engine:
-    # Hidden parameters: a failed insert would otherwise log chunk text and vectors.
+    """An engine for the configured database that never logs statement parameters."""
+    # Hidden parameters: a failed statement would otherwise log its parameters (chunk text,
+    # vectors, or the question being searched for).
     # Pre-ping: requests and jobs can be rare, so a pooled connection may have died while idle.
     return create_engine(database_url(settings), hide_parameters=True, pool_pre_ping=True)

@@ -68,18 +68,18 @@ def create_app(open_services: Callable[[], AbstractContextManager[AskServices]])
     shutdown."""
 
     @asynccontextmanager
-    async def open_services_while_running(app: FastAPI) -> AsyncGenerator[None]:
+    async def open_services_while_running(running_app: FastAPI) -> AsyncGenerator[None]:
         with open_services() as services:
-            app.state.services = services
+            running_app.state.services = services
             yield
 
     app = FastAPI(title="hrcheck", lifespan=open_services_while_running)
+    app.post("/ask")(_ask)
+    app.get("/health")(_health)
     app.middleware("http")(_answer_unexpected_errors_with_500)
     app.exception_handler(RequestValidationError)(_validation_errors_without_input)
     for error_class, part in UNAVAILABLE_PART_BY_ERROR.items():
         app.exception_handler(error_class)(partial(_unavailable, part=part))
-    app.post("/ask")(_ask)
-    app.get("/health")(_health)
     return app
 
 
@@ -87,8 +87,7 @@ def create_app(open_services: Callable[[], AbstractContextManager[AskServices]])
 def _ask(ask_request: AskRequest, request: Request) -> GroundedAnswer:
     services: AskServices = request.app.state.services
     started = time.perf_counter()
-    sections = services.retriever.invoke(ask_request.question)
-    answer = services.answerer.answer(ask_request.question, sections)
+    answer = services.answer(ask_request.question)
     duration_seconds = time.perf_counter() - started
     is_refused = answer.refusal_message is not None
     logger.info("question answered", duration_seconds=duration_seconds, refused=is_refused)

@@ -12,8 +12,8 @@ from hrcheck.api.services import open_ask_services
 from hrcheck.logging_setup import configure_logging
 from hrcheck.settings import Settings
 
-# Every interface inside the container; Compose publishes the port on 127.0.0.1 only.
-LISTEN_HOST = "0.0.0.0"  # noqa: S104
+# Compose publishes the port on 127.0.0.1 only.
+LISTEN_HOST = "0.0.0.0"  # noqa: S104 - every interface inside the container
 LISTEN_PORT = 8000
 
 
