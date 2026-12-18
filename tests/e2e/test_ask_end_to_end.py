@@ -40,7 +40,6 @@ def test_covered_question_is_answered_with_a_citation(ingested_handbook: QueuedH
     assert ingested_handbook.policy_name in cited_policies, answer
 
 
-@pytest.mark.xfail(reason="4.4: a 'not covered' sentence can pass the quote match", strict=False)
 @pytest.mark.usefixtures("ingested_handbook")
 def test_uncovered_question_is_refused() -> None:
     response = ask("Can I bring my dog to the office?")
