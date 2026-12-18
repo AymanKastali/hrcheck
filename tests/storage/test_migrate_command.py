@@ -11,27 +11,34 @@ from typing import TYPE_CHECKING
 import pytest
 from alembic.config import Config
 from alembic.script import ScriptDirectory
-from sqlalchemy import create_engine, text
-from testcontainers.community.postgres import PostgresContainer
+from sqlalchemy import URL, create_engine, make_url, text
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-POSTGRES_IMAGE = "pgvector/pgvector:1.0.0-pg18"  # same as compose.yaml
+    from testcontainers.community.postgres import PostgresContainer
+
 PYPROJECT = Path(__file__).parents[2] / "pyproject.toml"
-# Pinned: testcontainers otherwise takes POSTGRES_USER and POSTGRES_DB from the shell environment.
-USERNAME = "test"
-DATABASE = "test"
-PASSWORD = "migrate-test-p@ss"
+# Its own empty database and owner in the shared container, so the run's migrated one is untouched.
+USERNAME = "migrator"
+DATABASE = "migrate_test"
+PASSWORD = "migrate-test-p@ss"  # a URL-special character, so the command must escape it
 MIGRATE_COMMAND = [sys.executable, "-m", "alembic", "upgrade", "head"]
 
 
 @pytest.fixture(scope="module")
-def postgres() -> Iterator[PostgresContainer]:
-    with PostgresContainer(
-        POSTGRES_IMAGE, username=USERNAME, password=PASSWORD, dbname=DATABASE, driver="psycopg"
-    ) as container:
-        yield container
+def empty_database(postgres: PostgresContainer) -> Iterator[URL]:
+    """An empty database owned by `USERNAME`; yields the superuser's URL to it."""
+    superuser = create_engine(postgres.get_connection_url(), isolation_level="AUTOCOMMIT")
+    with superuser.connect() as connection:
+        # SUPERUSER, as in the Compose stack, where the migration creates the vector extension.
+        connection.execute(text(f"CREATE ROLE {USERNAME} LOGIN SUPERUSER PASSWORD '{PASSWORD}'"))
+        connection.execute(text(f"CREATE DATABASE {DATABASE} OWNER {USERNAME}"))
+    yield make_url(postgres.get_connection_url()).set(database=DATABASE)
+    with superuser.connect() as connection:
+        connection.execute(text(f"DROP DATABASE {DATABASE} WITH (FORCE)"))
+        connection.execute(text(f"DROP ROLE {USERNAME}"))
+    superuser.dispose()
 
 
 @pytest.fixture
@@ -65,15 +72,12 @@ def run_migrate(
     )
 
 
-def test_upgrades_database_to_head(postgres: PostgresContainer, image_layout: Path) -> None:
-    host = postgres.get_container_host_ip()
-    port = int(postgres.get_exposed_port(5432))
-
-    result = run_migrate(image_layout, host, port)
+def test_upgrades_database_to_head(empty_database: URL, image_layout: Path) -> None:
+    result = run_migrate(image_layout, str(empty_database.host), int(empty_database.port or 5432))
 
     assert result.returncode == 0, result.stderr
     head = ScriptDirectory.from_config(Config(toml_file=PYPROJECT)).get_current_head()
-    with create_engine(postgres.get_connection_url()).connect() as connection:
+    with create_engine(empty_database).connect() as connection:
         applied = connection.scalar(text("SELECT version_num FROM alembic_version"))
     assert applied == head
 

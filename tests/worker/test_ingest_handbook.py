@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, delete, func, select
 from sqlalchemy.orm import Session
 
 from hrcheck.document_metadata import DocumentMetadata
@@ -14,6 +14,8 @@ from hrcheck.storage.models import EMBEDDING_DIMENSIONS, Chunk, Document
 from hrcheck.worker import tasks
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from conftest import FakeEmbeddingClient
 
 HANDBOOK_PDF = Path(__file__).parents[1] / "fixtures" / "handbook.pdf"
@@ -24,9 +26,15 @@ LEAVE_CHAPTER_PAGE = 3  # where make_handbook.py starts the leave chapter
 
 
 @pytest.fixture
-def handbook_upload(monkeypatch: pytest.MonkeyPatch, uploads_dir: Path, engine: Engine) -> None:
+def handbook_upload(
+    monkeypatch: pytest.MonkeyPatch, uploads_dir: Path, engine: Engine
+) -> Iterator[None]:
     shutil.copyfile(HANDBOOK_PDF, uploads_dir / HANDBOOK_UPLOAD_ID)
     monkeypatch.setattr("hrcheck.worker.tasks.database_engine", lambda: engine)
+    yield
+    # The task commits, and the database is shared by the whole run, so remove what it stored.
+    with engine.begin() as connection:
+        connection.execute(delete(Document))
 
 
 def chunks_of(engine: Engine, document_id: int) -> list[Chunk]:

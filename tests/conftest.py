@@ -1,4 +1,4 @@
-"""A migrated pgvector Postgres per test module, and connections rolled back after each test."""
+"""One migrated pgvector Postgres per test run, and connections rolled back after each test."""
 
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -17,14 +17,23 @@ POSTGRES_IMAGE = "pgvector/pgvector:1.0.0-pg18"  # same as compose.yaml
 PYPROJECT = Path(__file__).parents[1] / "pyproject.toml"
 
 
-@pytest.fixture(scope="module")
-def engine() -> Iterator[Engine]:
-    with PostgresContainer(POSTGRES_IMAGE, driver="psycopg") as postgres:
-        engine = create_engine(postgres.get_connection_url())
-        with engine.begin() as connection:
-            command.upgrade(_alembic_config_for(connection), "head")
-        yield engine
-        engine.dispose()
+@pytest.fixture(scope="session")
+def postgres() -> Iterator[PostgresContainer]:
+    """Shared by every test: starting a container per module cost ~2.5 s each."""
+    # Pinned: testcontainers otherwise takes POSTGRES_USER and POSTGRES_DB from the shell env.
+    with PostgresContainer(
+        POSTGRES_IMAGE, username="test", dbname="test", driver="psycopg"
+    ) as container:
+        yield container
+
+
+@pytest.fixture(scope="session")
+def engine(postgres: PostgresContainer) -> Iterator[Engine]:
+    engine = create_engine(postgres.get_connection_url())
+    with engine.begin() as connection:
+        command.upgrade(_alembic_config_for(connection), "head")
+    yield engine
+    engine.dispose()
 
 
 @pytest.fixture
