@@ -1,4 +1,5 @@
-# Services for hrcheck. No host ports: everything talks over the internal Compose network (STACK.md §4).
+# Services for hrcheck. Services talk over the internal Compose network; only the api publishes a
+# port, on 127.0.0.1 (STACK.md §4).
 # Postgres creates the database with these; app services log in with them.
 x-postgres-credentials: &postgres-credentials
   POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}

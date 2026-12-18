@@ -74,7 +74,8 @@ curl -s 127.0.0.1:8000/ask -H 'content-type: application/json' \
 The answer is a list of `sentences`, each with the exact policy `quote` it rests on and where that
 quote is (`policy_name`, `section_path`, pages), then a `closing`. When no policy covers the
 question, `sentences` is empty and `refusal_message` says so. A `503` means the model, the embed
-service or the database is down; try again in a minute.
+service or the database is down, or the model is still loading (the first question after
+`make up` or a few idle minutes can take that long); try again in a minute.
 
 ## Project layout
 
