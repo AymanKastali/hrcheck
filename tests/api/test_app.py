@@ -13,7 +13,7 @@ from sqlalchemy.exc import OperationalError
 from structlog.testing import capture_logs
 
 from hrcheck.api.app import INTERNAL_ERROR_MESSAGE, UNAVAILABLE_MESSAGE, create_app
-from hrcheck.api.services import AskServices
+from hrcheck.api.services import QuestionAnswerer
 from hrcheck.embedding import EmbeddingUnavailableError
 from hrcheck.grounding.grounded_answer import (
     CONTACT_HR_MESSAGE,
@@ -97,7 +97,7 @@ class StubAnswerer:
 
 
 def app_with(retriever: StubRetriever, answerer: StubAnswerer) -> FastAPI:
-    services = AskServices(retriever=retriever, answerer=answerer)
+    services = QuestionAnswerer(retriever=retriever, answerer=answerer)
     return create_app(lambda: nullcontext(services))
 
 

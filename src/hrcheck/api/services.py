@@ -34,7 +34,7 @@ class Answerer(Protocol):
 
 
 @dataclass(frozen=True)
-class AskServices:
+class QuestionAnswerer:
     """Finds the sections for a question, then answers from them."""
 
     retriever: BaseRetriever
@@ -47,9 +47,9 @@ class AskServices:
 
 
 @contextmanager
-def open_ask_services(
+def open_question_answerer(
     settings: Settings, transport: httpx.BaseTransport | None = None
-) -> Generator[AskServices]:
+) -> Generator[QuestionAnswerer]:
     """Build the services from `settings`; close them on exit, or if building one fails.
 
     `transport` replaces the network, for tests.
@@ -68,4 +68,4 @@ def open_ask_services(
             rerank_candidate_count=settings.rerank_candidate_count,
         )
         answerer = PolicyAnswerer.from_settings(settings, transport)
-        yield AskServices(retriever=retriever, answerer=answerer)
+        yield QuestionAnswerer(retriever=retriever, answerer=answerer)

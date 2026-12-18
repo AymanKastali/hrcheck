@@ -10,14 +10,14 @@ from settings_environment import set_minimal_settings_environment
 from hrcheck.api.app import create_app
 from hrcheck.api.services import (
     QUESTION_STATEMENT_TIMEOUT_SECONDS,
-    open_ask_services,
+    open_question_answerer,
 )
 from hrcheck.embedding import QUESTION_EMBED_TIMEOUT_SECONDS, EmbeddingError
 from hrcheck.retriever.policy_retriever import PolicyRetriever
 from hrcheck.settings import Settings
 
 if TYPE_CHECKING:
-    from hrcheck.api.services import AskServices
+    from hrcheck.api.services import QuestionAnswerer
 
 
 class FailingEmbedService:
@@ -37,7 +37,7 @@ def settings(monkeypatch: pytest.MonkeyPatch) -> Settings:
     return Settings()
 
 
-def policy_retriever_of(services: AskServices) -> PolicyRetriever:
+def policy_retriever_of(services: QuestionAnswerer) -> PolicyRetriever:
     retriever = services.retriever
     assert isinstance(retriever, PolicyRetriever)
     return retriever
@@ -46,7 +46,7 @@ def policy_retriever_of(services: AskServices) -> PolicyRetriever:
 def test_question_embed_client_makes_one_short_attempt(settings: Settings) -> None:
     embed_service = FailingEmbedService()
 
-    with open_ask_services(settings, httpx.MockTransport(embed_service)) as services:
+    with open_question_answerer(settings, httpx.MockTransport(embed_service)) as services:
         embedding_client = policy_retriever_of(services).embedding_client
         with pytest.raises(EmbeddingError):
             embedding_client.embed(["How much leave?"])
@@ -56,7 +56,7 @@ def test_question_embed_client_makes_one_short_attempt(settings: Settings) -> No
 
 
 def test_services_are_closed_on_exit(settings: Settings) -> None:
-    with open_ask_services(settings, httpx.MockTransport(FailingEmbedService())) as services:
+    with open_question_answerer(settings, httpx.MockTransport(FailingEmbedService())) as services:
         retriever = policy_retriever_of(services)
 
     with pytest.raises(RuntimeError, match="closed"):
@@ -67,7 +67,7 @@ def test_services_are_closed_on_exit(settings: Settings) -> None:
 
 def test_app_starts_and_stops_on_real_builders(settings: Settings) -> None:
     transport = httpx.MockTransport(FailingEmbedService())
-    app = create_app(partial(open_ask_services, settings, transport))
+    app = create_app(partial(open_question_answerer, settings, transport))
 
     with TestClient(app) as client:
         response = client.get("/health")
@@ -76,7 +76,7 @@ def test_app_starts_and_stops_on_real_builders(settings: Settings) -> None:
 
 
 def test_question_queries_are_time_limited(settings: Settings) -> None:
-    with open_ask_services(settings, httpx.MockTransport(FailingEmbedService())) as services:
+    with open_question_answerer(settings, httpx.MockTransport(FailingEmbedService())) as services:
         engine = policy_retriever_of(services).session_factory.kw["bind"]
 
     statement_timeout_milliseconds = QUESTION_STATEMENT_TIMEOUT_SECONDS * 1000

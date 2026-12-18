@@ -32,7 +32,7 @@ class FakeEmbeddingClient:
     embedded_texts: ClassVar[list[str]] = []
 
     @classmethod
-    def from_settings(cls, settings: Settings) -> Self:  # noqa: ARG003 - same signature as the real one
+    def for_ingestion(cls, settings: Settings) -> Self:  # noqa: ARG003 - same signature as the real one
         return cls()
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:

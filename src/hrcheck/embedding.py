@@ -87,10 +87,10 @@ class EmbeddingClient(TeiServiceClient):
         self._sleep = sleep
 
     @classmethod
-    def from_settings(
+    def for_ingestion(
         cls, settings: Settings, transport: httpx.BaseTransport | None = None
     ) -> Self:
-        """Build a client for `EMBED_URL` with the configured batch size, timeout and attempts.
+        """Build the ingestion client for `EMBED_URL`: configured batch size, timeout and attempts.
 
         `transport` replaces the network, for tests.
         """
