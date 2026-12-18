@@ -43,9 +43,13 @@ make image     # build the shared app image
 make up        # start every service, wait until all are healthy (first run pulls ~9 GB of models)
 make down      # stop every service; volumes (database, models, uploads) are kept
 make ingest FILE=leave.pdf METADATA=leave.json  # queue a policy document (stack must be up)
+make ingest-samples  # queue the sample policies in policies/ (stack must be up)
 ```
 
 ### Loading a policy document
+
+Five sample policies for a fictional UAE employer are in `policies/`; load them with
+`make ingest-samples` (see [policies/README.md](policies/README.md)).
 
 `make ingest` checks the metadata and the file, stores the file in the `uploads` volume and queues
 it for the worker. It prints the upload and job IDs; follow the job with

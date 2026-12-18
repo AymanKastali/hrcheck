@@ -4,7 +4,7 @@ export DOCKER_CONTEXT := default
 # $(abspath) splits a path at spaces, so relative paths are prefixed by hand.
 absolute_path = $(if $(filter /%,$(firstword $(1))),$(1),$(CURDIR)/$(1))
 
-.PHONY: install format lint test test-e2e image up down ingest
+.PHONY: install format lint test test-e2e image up down ingest ingest-samples
 
 install:  ## Install all dependencies and the git hooks
 	uv sync --all-groups
@@ -42,3 +42,8 @@ ingest:  ## Queue a policy document for ingestion: make ingest FILE=leave.pdf ME
 		-v "$(call absolute_path,$(FILE))":/ingest/document:ro \
 		-v "$(call absolute_path,$(METADATA))":/ingest/metadata.json:ro \
 		worker python -m hrcheck.worker.queue_ingest /ingest/document /ingest/metadata.json
+
+ingest-samples:  ## Queue every sample policy in policies/ (stack must be up); stops at the first failure
+	@for pdf in policies/*.pdf; do \
+		$(MAKE) --no-print-directory ingest FILE="$$pdf" METADATA="$${pdf%.pdf}.json" || exit 1; \
+	done

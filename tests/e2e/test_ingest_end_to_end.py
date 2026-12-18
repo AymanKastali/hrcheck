@@ -17,7 +17,7 @@ ANNUAL_LEAVE_PATH = '{"3 Leave","3.1 Annual leave"}'  # as psql prints a text ar
 
 
 def test_fixture_handbook_is_ingested_end_to_end(queued_handbook: QueuedHandbook) -> None:
-    end_line = queued_handbook.job_end_line
+    end_line = queued_handbook.queued.job_end_line
 
     assert end_line is not None, "the job did not end in time"
     assert "ingest finished" in end_line, end_line
