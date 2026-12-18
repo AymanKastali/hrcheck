@@ -1,4 +1,7 @@
 # Run by prek (drop-in pre-commit replacement): `make install` installs it into git.
+# Fast checks run on commit, the test suite on push; `make lint` runs both. CI also builds the image.
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -46,17 +49,12 @@ repos:
         language: system
         types: [python]
         pass_filenames: false
+        stages: [pre-push]
       - id: actionlint
         name: actionlint
         entry: uv run actionlint
         language: system
         files: ^\.github/workflows/
-      - id: docker-build
-        name: app image builds
-        entry: env DOCKER_CONTEXT=default docker build -q -t hrcheck:dev .
-        language: system
-        files: ^(Dockerfile|\.dockerignore|pyproject\.toml|uv\.lock|src/)
-        pass_filenames: false
       - id: compose-config
         name: compose file is valid
         entry: env DOCKER_CONTEXT=default docker compose --env-file .env.example config --quiet

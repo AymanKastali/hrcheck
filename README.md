@@ -36,7 +36,7 @@ Requirements:
 ```bash
 make install   # dependencies + git hooks (prek)
 make format    # ruff format + autofix
-make lint      # every pre-commit hook on all files: lint, types, tests, workflows, image (same as CI)
+make lint      # every commit and push hook on all files: lint, types, tests, workflows (same as CI)
 make test      # pytest
 make test-e2e  # end-to-end tests against the running stack (after make up)
 make image     # build the shared app image
@@ -72,4 +72,4 @@ STACK.md       locked stack and design decisions
 PROGRESS.md    build progress and change log
 ```
 
-Code quality is enforced by ruff (all rules), ty, import-linter and pytest, run on every commit by prek and in CI.
+Code quality is enforced by ruff (all rules), ty, import-linter and pytest, run by prek (fast checks on every commit, tests on every push) and in CI, which also builds the app image.

@@ -16,7 +16,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2  # a PR's merge commit and its first parent, the base, to list the changed files
-      # Markdown and docs/ never reach the tests or the image, so such PRs skip those two slow hooks.
+      # Markdown and docs/ never reach the tests or the image, so such PRs skip both.
       - name: Check whether the pull request changes only docs
         id: changes
         if: github.event_name == 'pull_request'
@@ -40,6 +40,9 @@ jobs:
           path: ~/.cache/huggingface
           key: hf-models-${{ hashFiles('uv.lock') }}
           restore-keys: hf-models-
-      - run: make lint  # every hook in .pre-commit-config.yaml: lint, types, tests, workflows, image build
+      - run: make lint  # every hook in .pre-commit-config.yaml: lint, types, tests, workflows
         env:
-          SKIP: ${{ steps.changes.outputs.docs_only == 'true' && 'pytest,docker-build' || '' }}
+          SKIP: ${{ steps.changes.outputs.docs_only == 'true' && 'pytest' || '' }}
+      # Too slow for a git hook (the venv holds torch and Docling), so only CI checks the image builds.
+      - run: make image
+        if: steps.changes.outputs.docs_only != 'true'
