@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from hrcheck.embedding import EmbeddingClient
 from hrcheck.retriever.rank_fusion import fuse_by_reciprocal_rank
 from hrcheck.retriever.reranking import RerankClient, RerankError
+from hrcheck.settings import RerankCandidateCount
 from hrcheck.storage.chunk_search import ChunkMatch, search_by_keywords, search_by_vector
 
 if TYPE_CHECKING:
@@ -40,7 +41,7 @@ class PolicyRetriever(BaseRetriever):
     session_factory: sessionmaker[Session]
     embedding_client: EmbeddingClient
     rerank_client: RerankClient
-    rerank_candidate_count: int
+    rerank_candidate_count: RerankCandidateCount
 
     @override
     def _get_relevant_documents(

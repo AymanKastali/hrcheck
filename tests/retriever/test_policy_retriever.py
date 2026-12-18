@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 
 import httpx
 import pytest
+from pydantic import ValidationError
 from sqlalchemy.orm import sessionmaker
 from structlog.testing import capture_logs
 
@@ -12,6 +13,7 @@ from hrcheck.ingestion.splitting import Section
 from hrcheck.retriever.policy_retriever import KEPT_SECTION_COUNT, SEARCH_LIMIT, PolicyRetriever
 from hrcheck.retriever.rank_fusion import fuse_by_reciprocal_rank
 from hrcheck.retriever.reranking import RerankClient
+from hrcheck.settings import TEI_MAX_CLIENT_BATCH_SIZE
 from hrcheck.storage.chunk_repository import save_document
 from hrcheck.storage.chunk_search import search_by_keywords, search_by_vector
 from hrcheck.storage.models import EMBEDDING_DIMENSIONS
@@ -209,3 +211,15 @@ def test_embed_failure_raises(connection: Connection) -> None:
 
     with pytest.raises(EmbeddingError):
         retriever.invoke(QUESTION)
+
+
+@pytest.mark.parametrize("rerank_candidate_count", [0, -1, TEI_MAX_CLIENT_BATCH_SIZE + 1])
+def test_out_of_range_candidate_count_is_rejected(
+    connection: Connection, rerank_candidate_count: int
+) -> None:
+    with pytest.raises(ValidationError):
+        retriever_for(
+            connection,
+            reversing_rerank_service([]),
+            rerank_candidate_count=rerank_candidate_count,
+        )
