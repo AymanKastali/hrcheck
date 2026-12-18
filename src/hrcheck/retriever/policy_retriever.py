@@ -49,15 +49,17 @@ class PolicyRetriever(BaseRetriever):
     ) -> list[Document]:
         candidates = self._search_candidates(query)
         if not candidates:
-            logger.info("policy sections retrieved", candidate_count=0, kept_count=0)
+            _log_retrieval(candidates, kept_sections=[], is_reranked=False)
             return []
-        kept_sections, is_reranked = self._best_sections(query, candidates)
-        logger.info(
-            "policy sections retrieved",
-            candidate_count=len(candidates),
-            kept_count=len(kept_sections),
-            reranked=is_reranked,
-        )
+        try:
+            best_first = self._rerank(query, candidates)
+            is_reranked = True
+        except RerankError as error:
+            logger.warning("rerank failed, using fused order", failure=str(error))
+            best_first = candidates
+            is_reranked = False
+        kept_sections = best_first[:KEPT_SECTION_COUNT]
+        _log_retrieval(candidates, kept_sections=kept_sections, is_reranked=is_reranked)
         return [_to_document(section) for section in kept_sections]
 
     def _search_candidates(self, question: str) -> list[ChunkMatch]:
@@ -70,19 +72,23 @@ class PolicyRetriever(BaseRetriever):
         fused_matches = fuse_by_reciprocal_rank(vector_matches, keyword_matches)
         return fused_matches[: self.rerank_candidate_count]
 
-    def _best_sections(
-        self, question: str, candidates: list[ChunkMatch]
-    ) -> tuple[list[ChunkMatch], bool]:
-        """The kept sections, reranked when the rerank service answers, and whether it did."""
-        try:
-            best_first_indexes = self.rerank_client.rerank(
-                question, [candidate.text for candidate in candidates]
-            )
-        except RerankError as error:
-            logger.warning("rerank failed, using fused order", failure=str(error))
-            return candidates[:KEPT_SECTION_COUNT], False
-        reranked = [candidates[index] for index in best_first_indexes]
-        return reranked[:KEPT_SECTION_COUNT], True
+    def _rerank(self, question: str, candidates: list[ChunkMatch]) -> list[ChunkMatch]:
+        """`candidates`, most relevant to `question` first, or raise `RerankError`."""
+        candidate_texts = [candidate.text for candidate in candidates]
+        best_first_indexes = self.rerank_client.rerank(question, candidate_texts)
+        return [candidates[index] for index in best_first_indexes]
+
+
+def _log_retrieval(
+    candidates: list[ChunkMatch], *, kept_sections: list[ChunkMatch], is_reranked: bool
+) -> None:
+    # Counts only: never the question or a section's text.
+    logger.info(
+        "policy sections retrieved",
+        candidate_count=len(candidates),
+        kept_count=len(kept_sections),
+        reranked=is_reranked,
+    )
 
 
 def _to_document(section: ChunkMatch) -> Document:

@@ -175,8 +175,12 @@ def test_no_matches_return_nothing_without_reranking(connection: Connection) -> 
     received_texts: list[list[str]] = []
     retriever = retriever_for(connection, reversing_rerank_service(received_texts))
 
-    assert retriever.invoke(STOP_WORD_QUESTION) == []
+    with capture_logs() as events:
+        assert retriever.invoke(STOP_WORD_QUESTION) == []
+
     assert received_texts == []
+    (retrieved,) = [event for event in events if event["event"] == "policy sections retrieved"]
+    assert retrieved["reranked"] is False
 
 
 def test_stop_word_question_still_uses_vector_matches(

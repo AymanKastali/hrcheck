@@ -16,10 +16,10 @@ import structlog
 from pydantic import ConfigDict, Field, TypeAdapter, ValidationError
 
 from hrcheck.storage.models import EMBEDDING_DIMENSIONS
+from hrcheck.tei_service import TeiServiceClient, http_client_for, reject_single_text
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
-    from types import TracebackType
 
     from hrcheck.settings import Settings
 
@@ -56,7 +56,7 @@ class EmbeddingUnavailableError(EmbeddingError):
     """
 
 
-class EmbeddingClient:
+class EmbeddingClient(TeiServiceClient):
     """Embeds texts with the embed service; close it, or use it as a context manager.
 
     A batch that keeps timing out blocks for up to `max_attempts` timeouts plus the waits between
@@ -78,7 +78,7 @@ class EmbeddingClient:
         if max_attempts < 1:
             message = f"max_attempts must be at least 1, got {max_attempts}"
             raise ValueError(message)
-        self._http_client = http_client
+        super().__init__(http_client)
         self._batch_size = batch_size
         self._max_attempts = max_attempts
         self._sleep = sleep
@@ -91,10 +91,8 @@ class EmbeddingClient:
 
         `transport` replaces the network, for tests.
         """
-        http_client = httpx.Client(
-            base_url=str(settings.embed_url),
-            timeout=settings.embed_timeout_seconds,
-            transport=transport,
+        http_client = http_client_for(
+            settings.embed_url, timeout_seconds=settings.embed_timeout_seconds, transport=transport
         )
         return cls(
             http_client,
@@ -104,29 +102,11 @@ class EmbeddingClient:
 
     def embed(self, texts: Sequence[str]) -> list[Vector]:
         """Return one vector per text, in the order given, or raise `EmbeddingError`."""
-        # A str is a sequence of str too; it would silently embed one character per vector.
-        if isinstance(texts, str):
-            message = "embed takes a sequence of texts, not one str"
-            raise TypeError(message)
+        reject_single_text(texts, operation="embed")
         batches = list(itertools.batched(texts, self._batch_size, strict=False))
         vectors = [vector for batch in batches for vector in self._embed_with_retries(batch)]
         logger.info("texts embedded", text_count=len(texts), request_count=len(batches))
         return vectors
-
-    def close(self) -> None:
-        """Close the HTTP connections; the client cannot be used afterwards."""
-        self._http_client.close()
-
-    def __enter__(self) -> Self:
-        return self
-
-    def __exit__(
-        self,
-        exception_type: type[BaseException] | None,
-        exception: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        self.close()
 
     def _embed_with_retries(self, batch: Sequence[str]) -> list[Vector]:
         for attempt in range(1, self._max_attempts):

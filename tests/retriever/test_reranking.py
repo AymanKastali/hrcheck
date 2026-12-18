@@ -178,3 +178,9 @@ def test_from_settings_uses_configured_url_and_timeout(monkeypatch: pytest.Monke
         "write": 7.5,
         "pool": 7.5,
     }
+
+
+@pytest.mark.parametrize("failure", [time_out, refuse_connection])
+def test_unreachable_service_error_names_the_service(failure: Handler) -> None:
+    with client_for(failure) as client, pytest.raises(RerankError, match="rerank service"):
+        client.rerank(QUESTION, TEXTS)

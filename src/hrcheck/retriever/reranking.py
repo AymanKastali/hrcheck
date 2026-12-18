@@ -11,9 +11,10 @@ from typing import TYPE_CHECKING, Self
 import httpx
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
+from hrcheck.tei_service import TeiServiceClient, http_client_for, reject_single_text
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from types import TracebackType
 
     from hrcheck.settings import Settings
 
@@ -24,12 +25,8 @@ class RerankError(RuntimeError):
     """The rerank service failed or answered something unusable; the message says how."""
 
 
-class RerankClient:
+class RerankClient(TeiServiceClient):
     """Reranks texts with the rerank service; close it, or use it as a context manager."""
-
-    def __init__(self, http_client: httpx.Client) -> None:
-        """Take ownership of `http_client`, whose base URL is the rerank service."""
-        self._http_client = http_client
 
     @classmethod
     def from_settings(
@@ -39,9 +36,9 @@ class RerankClient:
 
         `transport` replaces the network, for tests.
         """
-        http_client = httpx.Client(
-            base_url=str(settings.rerank_url),
-            timeout=settings.rerank_timeout_seconds,
+        http_client = http_client_for(
+            settings.rerank_url,
+            timeout_seconds=settings.rerank_timeout_seconds,
             transport=transport,
         )
         return cls(http_client)
@@ -49,29 +46,11 @@ class RerankClient:
     def rerank(self, question: str, texts: Sequence[str]) -> list[int]:
         """Return the indexes of `texts`, most relevant to `question` first, or raise
         `RerankError`."""
-        # A str is a sequence of str too; it would silently rerank one character per text.
-        if isinstance(texts, str):
-            message = "rerank takes a sequence of texts, not one str"
-            raise TypeError(message)
+        reject_single_text(texts, operation="rerank")
         if not texts:
             return []
         response = self._post(question, texts)
         return _indexes_best_first(response, text_count=len(texts))
-
-    def close(self) -> None:
-        """Close the HTTP connections; the client cannot be used afterwards."""
-        self._http_client.close()
-
-    def __enter__(self) -> Self:
-        return self
-
-    def __exit__(
-        self,
-        exception_type: type[BaseException] | None,
-        exception: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        self.close()
 
     def _post(self, question: str, texts: Sequence[str]) -> httpx.Response:
         # truncate: an over-long section is cut instead of rejected.
@@ -80,7 +59,8 @@ class RerankClient:
             response = self._http_client.post(RERANK_PATH, json=request_body)
         except httpx.RequestError as error:
             # The class name only: the message can carry the URL and adds nothing.
-            raise RerankError(type(error).__name__) from error
+            message = f"cannot reach the rerank service: {type(error).__name__}"
+            raise RerankError(message) from error
         if response.is_error:
             # TEI's error message is left out: it can quote the input.
             message = f"rerank service answered HTTP {response.status_code}"
